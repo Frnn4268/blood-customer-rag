@@ -17,13 +17,14 @@ SELECT set_config('app.role', 'customer', true),
 Row-level security policies read those values. They disappear when the transaction ends, so a pooled
 connection cannot pass one caller's identity to the next. Missing values match no row.
 
-| Role | Customers and orders | Sales totals | Audit log |
-|---|---|---|---|
-| customer | own | - | - |
-| support | assigned | - | - |
-| analyst | - | groups of 5 customers or more | - |
-| auditor | - | - | read |
-| kb_editor, admin | - | - | - |
+| Role | Customers and orders | Sales totals | Tokens and cost | Audit log |
+|---|---|---|---|---|
+| customer | own | - | - | - |
+| support | assigned | - | - | - |
+| analyst | - | groups of 5 customers or more | read | - |
+| auditor | - | - | read | read |
+| admin | - | - | read | - |
+| kb_editor | - | - | - | - |
 
 **Limit:** PostgreSQL trusts the service to set these values correctly. A fully compromised service
 could claim to be any customer. That is why only the gateway can reach the API, and why a
@@ -36,10 +37,12 @@ language model never chooses these values.
 | `api` | Read what the caller may see, add questions and audit events, cancel an order after approval |
 | `agents` | Read what the caller may see, answer waiting questions, record their cost, write down requests |
 | `ingest` | Load and update customers, products and orders, but not delete them |
+| `reports` | Read the views in `reporting`, for dashboards: totals, and the cost of each customer by number. No tables, no texts |
 | `migrator` | Own the tables. Cannot read customer rows or manage roles |
 
 `bootstrap.sh` creates the logins once, with passwords from files. Everything else is a migration in
-`migrations/`, applied with [dbmate](https://github.com/amacneil/dbmate).
+`migrations/`, applied with [dbmate](https://github.com/amacneil/dbmate). A new login needs a new database:
+`docker compose down --volumes` deletes the local one, with its data.
 
 ## Test
 

@@ -1,0 +1,40 @@
+# Adds Metabase, with a dashboard of cost and sales: `make reports`. It is at http://localhost:3001, only from this
+# machine. It signs in as `reports`, which reads the views in `reporting` and no table.
+services:
+  metabase:
+    image: metabase/metabase:v0.65.10.4@sha256:0f21276df1b46f83a9919fb4af7a041462962d111e01999910fe26d96c06552a
+    cap_drop: [ALL]
+    # It starts as root to choose its user, and that is all it needs.
+    cap_add: [CHOWN, SETGID, SETUID, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 300
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    environment:
+      # shortcut: its own data is in a file, which is enough for one person. Shared use needs a PostgreSQL database.
+      MB_DB_FILE: /metabase-data/metabase.db
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+      MB_LOAD_SAMPLE_CONTENT: "false"
+      JAVA_OPTS: -Xmx640m
+    volumes: ["metabase-data:/metabase-data"]
+    secrets: [db.crt]
+    networks: [data, reports]
+    ports: ["127.0.0.1:${REPORTS_PORT:-3001}:3000"]
+    mem_limit: 1200m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:3000/api/health]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+networks:
+  # Docker publishes no port of a service that only has internal networks.
+  reports:
+
+volumes:
+  metabase-data:

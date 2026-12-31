@@ -11,7 +11,7 @@ from containers import DBMATE, POSTGRES, docker, eventually, port_of
 
 DB = Path(__file__).parents[1] / "db"
 MIGRATIONS = DB / "migrations"
-LOGINS = ("migrator", "api", "agents", "ingest")
+LOGINS = ("migrator", "api", "agents", "ingest", "reports")
 
 SEED = """
 INSERT INTO app.customers VALUES

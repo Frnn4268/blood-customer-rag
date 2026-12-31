@@ -16,6 +16,7 @@ MATRIX = {
     "/v1/orders/O1": {"customer-1": 200, "customer-2": 404, "support": 200},
     "/v1/orders/O2": {"customer-1": 404, "customer-2": 200, "support": 404},
     "/v1/reports/sales-by-country": {"analyst": 200},
+    "/v1/reports/usage": {"analyst": 200, "auditor": 200, "admin": 200},
     "/v1/audit/events": {"auditor": 200},
 }
 

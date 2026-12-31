@@ -33,6 +33,15 @@ def agents_are_working(service: Stack) -> None:
     )
 
 
+# The last one is too old for the report.
+CALLS = """
+INSERT INTO chat.model_calls (occurred_at, agent, model, input_tokens, output_tokens, cache_read_tokens,
+                              cache_write_tokens, cost_usd, milliseconds, outcome)
+VALUES (now(), 'writer', 'opus', 10, 1, 0, 0, 0.1, 5, 'end_turn'),
+       (now(), 'writer', 'opus', 20, 2, 0, 0, 0.2, 5, 'refusal'),
+       (now() - interval '31 days', 'writer', 'opus', 20, 2, 0, 0, 0.2, 5, 'end_turn')
+"""
+
 CHECKS = [not_a_server_error, status_code_conformance, content_type_conformance, response_schema_conformance]
 
 
@@ -42,6 +51,24 @@ CHECKS = [not_a_server_error, status_code_conformance, content_type_conformance,
 def test_answers_match_the_contract(service: Stack, case: schemathesis.Case, caller: str):
     response = case.call(base_url=service.url, headers=CALLERS[caller])
     case.validate_response(response, checks=CHECKS)
+
+
+@pytest.mark.parametrize("caller", ["analyst", "auditor", "admin"])
+def test_usage_matches_the_contract(service: Stack, caller: str):
+    service.database.admin(CALLS)
+    case = schema["/v1/reports/usage"]["GET"].Case()
+    response = case.call(base_url=service.url, headers={"x-auth-role": caller, "x-auth-subject": "r1"})
+    case.validate_response(response, checks=CHECKS)
+    writer = {"agent": "writer", "model": "opus", "cache_read_tokens": 0, "cache_write_tokens": 0}
+    assert [{key: value for key, value in item.items() if key != "day"} for item in response.json()["items"]] == [
+        writer | {"calls": 2, "failed_calls": 1, "input_tokens": 30, "output_tokens": 3, "cost_usd": "0.300000"}
+    ]
+
+
+@pytest.mark.parametrize("role", ["customer", "support", "kb_editor"])
+def test_other_roles_see_no_usage(service: Stack, role: str):
+    service.database.admin(CALLS)
+    assert service.get("/v1/reports/usage", role=role, subject="u1", customer_id=1).json() == {"items": []}
 
 
 @pytest.mark.parametrize(
