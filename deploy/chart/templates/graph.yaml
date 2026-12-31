@@ -1,0 +1,70 @@
+{{- $me := dict "name" "graph" "root" $ }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graph
+  labels: {{- include "labels" $me | nindent 4 }}
+data:
+  graph.sh: |
+    {{- .Files.Get "files/graph.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: graph
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  serviceName: graph
+  # shortcut: one copy. Its content can be calculated again, and questions about products fail while it restarts.
+  replicas: 1
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/graph.sh" | sha256sum }}
+    spec:
+      {{- include "pod" (dict "user" 999) | nindent 6 }}
+      containers:
+        - name: falkordb
+          image: falkordb/falkordb:6.4.0@sha256:581f33b16b77e4eaf07ad5c862c470d02bd53113b06aad9b8030620e730d8977
+          command: [/bin/sh, /etc/graph/graph.sh]
+          {{- include "container" . | nindent 10 }}
+          ports: [{ name: valkey, containerPort: 6379 }]
+          readinessProbe: { tcpSocket: { port: valkey }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: valkey }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/graph, readOnly: true }
+            - { name: secrets, mountPath: /run/secrets, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            - { name: data, mountPath: /var/lib/falkordb/data }
+      volumes:
+        - name: config
+          configMap: { name: graph }
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        {{- include "secrets" (list
+          (dict "secret" "graph" "keys" (list "graph_agents_password" "graph_ingest_password"))
+          (dict "secret" "graph-tls" "keys" (list "graph.crt" "graph.key"))) | nindent 8 }}
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.graph.storage.className }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.graph.storage.size }} } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: graph
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "selector" $me | nindent 4 }}
+  ports: [{ name: valkey, port: 6379, targetPort: valkey }]

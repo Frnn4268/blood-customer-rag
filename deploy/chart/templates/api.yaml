@@ -1,0 +1,84 @@
+{{- $me := dict "name" "api" "root" $ }}
+{{- $pool := include "adapt" (dict "file" "pgbouncer.ini" "text" (.Files.Get "files/pgbouncer.ini") "changes" (list
+  (dict "from" "host=db " "to" (printf "host=%s " .Values.database.host))
+  (dict "from" "listen_addr = 0.0.0.0" "to" "listen_addr = 127.0.0.1"))) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-pool
+  labels: {{- include "labels" $me | nindent 4 }}
+data:
+  pgbouncer.ini: |
+    {{- $pool | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        checksum/config: {{ $pool | sha256sum }}
+    spec:
+      {{- include "pod" (dict "user" 65532) | nindent 6 }}
+      {{- include "spread" $me | nindent 6 }}
+      initContainers:
+        # Encrypts the connection to PostgreSQL. In the same pod, so nothing travels unencrypted over the network.
+        - name: pgbouncer
+          restartPolicy: Always
+          image: edoburu/pgbouncer:v1.26.1-p1@sha256:9a5a4be613e56b8f6aebe3af91bab83b730108832fa902b82e4c3ff534842680
+          command: [/bin/sh, -c]
+          args:
+            - |
+              umask 077
+              printf '"api" "%s"\n' "$(cat /run/secrets/db_api_password)" > /tmp/userlist.txt
+              exec pgbouncer /etc/pgbouncer/pgbouncer.ini
+          {{- include "container" . | nindent 10 }}
+          startupProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -U, api] }, periodSeconds: 1, failureThreshold: 30 }
+          resources:
+            requests: { cpu: 25m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: pool, mountPath: /etc/pgbouncer, readOnly: true }
+            - { name: secrets, mountPath: /run/secrets, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: api
+          image: {{ .Values.images.api }}
+          env:
+            - { name: DB_HOST, value: 127.0.0.1 }
+            - { name: DB_USER, value: api }
+            - { name: DB_NAME, value: app }
+            - { name: DB_PASSWORD_FILE, value: /run/secrets/db_api_password }
+          {{- include "container" . | nindent 10 }}
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /health/ready, port: http }, periodSeconds: 5, timeoutSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health/live, port: http }, periodSeconds: 10, timeoutSeconds: 3 }
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
+          resources:
+            requests: { cpu: 100m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts: [{ name: secrets, mountPath: /run/secrets, readOnly: true }]
+      volumes:
+        - name: pool
+          configMap: { name: api-pool }
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        {{- include "secrets" (list (dict "secret" "api" "keys" (list "db_api_password"))) | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  clusterIP: None
+  selector: {{- include "selector" $me | nindent 4 }}
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+{{ include "scaling" $me }}

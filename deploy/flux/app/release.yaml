@@ -1,0 +1,52 @@
+# The release workflow puts the digests of the images into the chart and signs it.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: { name: blood-customer-rag, namespace: customer-rag }
+spec:
+  interval: 10m
+  url: oci://ghcr.io/frnn4268/blood-customer-rag/charts/blood-customer-rag
+  ref: { semver: "${chart_version}" }
+  layerSelector: { mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy }
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: ^https://token\.actions\.githubusercontent\.com$
+        subject: ^https://github\.com/Frnn4268/blood-customer-rag/\.github/workflows/release\.yml@refs/tags/v.+$
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: { name: blood-customer-rag, namespace: customer-rag }
+spec:
+  interval: 10m
+  timeout: 15m
+  chartRef: { kind: OCIRepository, name: blood-customer-rag }
+  # Someone who changes the cluster by hand sees it changed back.
+  driftDetection:
+    mode: enabled
+    ignore: [{ paths: [/spec/replicas], target: { kind: Deployment } }]
+  install: { remediation: { retries: 0 } }
+  upgrade: { remediation: { retries: 1, strategy: rollback } }
+  values:
+    identity: { issuer: "${identity_issuer}", jwksUri: "${identity_jwks_uri}" }
+    database:
+      host: ${database_host}
+      cidrs: ["${database_cidr}"]
+      adminUser: ${database_admin}
+    graph: { storage: { className: encrypted } }
+    gateway:
+      trustedProxies: 1
+      ingress:
+        enabled: true
+        className: alb
+        host: ${host}
+        annotations:
+          alb.ingress.kubernetes.io/scheme: internet-facing
+          alb.ingress.kubernetes.io/target-type: ip
+          alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+          alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+          alb.ingress.kubernetes.io/certificate-arn: ${certificate_arn}
+          alb.ingress.kubernetes.io/wafv2-acl-arn: ${waf_arn}
+          alb.ingress.kubernetes.io/backend-protocol: HTTPS
+          alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
+          alb.ingress.kubernetes.io/healthcheck-path: /health/live
+  valuesFrom: [{ kind: ConfigMap, name: database-ca-values }]

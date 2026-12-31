@@ -1,0 +1,23 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: platform, namespace: flux-system }
+spec:
+  interval: 10m
+  path: ./deploy/flux/platform
+  prune: true
+  wait: true
+  sourceRef: { kind: GitRepository, name: flux-system }
+  postBuild: { substituteFrom: [{ kind: ConfigMap, name: cluster }] }
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata: { name: customer-rag, namespace: flux-system }
+spec:
+  interval: 10m
+  path: ./deploy/flux/app
+  prune: true
+  wait: true
+  # The policies and secrets need the definitions that the platform installs.
+  dependsOn: [{ name: platform }]
+  sourceRef: { kind: GitRepository, name: flux-system }
+  postBuild: { substituteFrom: [{ kind: ConfigMap, name: cluster }] }

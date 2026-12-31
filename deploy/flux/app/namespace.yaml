@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: customer-rag
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+# The chart brings the rules of each service, but Helm creates them after the two jobs that prepare the database.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: before-the-chart, namespace: customer-rag }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }
+          podSelector: { matchLabels: { k8s-app: kube-dns } }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: jobs-reach-the-database, namespace: customer-rag }
+spec:
+  podSelector:
+    matchExpressions: [{ key: app.kubernetes.io/name, operator: In, values: [bootstrap, migrate] }]
+  policyTypes: [Egress]
+  egress: [{ to: [{ ipBlock: { cidr: "${database_cidr}" } }], ports: [{ port: 5432 }] }]

@@ -49,6 +49,8 @@ Documents and model output are untrusted even though they arrive from inside the
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
+| T15 | One pod attacks the others in Kubernetes (E, I) | Nothing connects unless a rule names it; restricted pods without a Kubernetes token | Active | `Cluster` job |
+| T16 | A foreign image runs in the cluster (T) | A list of images, each with a digest; ours need the signature of the release workflow | List and digest active, **signature not tried yet** | `Cluster` job |
 | T12 | An agent changes an order (T, E) | Agents only write requests down; a person decides; PostgreSQL enforces it | Active | `Database`, `API`, `Agents` and `Edge` jobs |
 | T13 | Learning what one customer bought from product advice (I) | The graph holds no customers; pairs need 20 buyers; read-only login | Active | `Agents` job |
 | T14 | Reading customers through the reports (I) | A login that sees four views and no table; no texts or names in them; small groups left out | Active | `Database`, `API` and `Reports` jobs |
@@ -71,7 +73,10 @@ Documents and model output are untrusted even though they arrive from inside the
   Blood's cryptography is unaudited. Only the gateway shares that network.
 - **Whoever can change this repository can change the bundled policies.** Pull requests are the review.
 - **The check for suspicious wording is easy to avoid.** It only guides the reviewer of a document.
-- **Rate limits count per gateway.** Two gateways allow twice as much. Phase 6 needs a shared count.
+- **Rate limits count per gateway.** Six copies allow six times as much. Limits on questions and
+  money are shared, because PostgreSQL counts them.
+- **Names are a second way out of the cluster.** Code that runs in a pod can hide data in the names it looks up. The
+  answer of a model alone cannot. A DNS firewall in Route 53 would close it.
 - **A revoked token works until it expires,** which takes at most 5 minutes.
 - **Prompt injection will sometimes succeed.** We rely on limiting its consequences.
 - **One maintainer.** Reviews are not independent. An external review is required before production.

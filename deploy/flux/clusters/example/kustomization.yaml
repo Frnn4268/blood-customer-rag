@@ -1,0 +1,4 @@
+# Copy this folder for each cluster. `cluster.yaml` holds what Terraform prints. Nothing in it is a secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [cluster.yaml, sync.yaml]

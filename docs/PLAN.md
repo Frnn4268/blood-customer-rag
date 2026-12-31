@@ -181,8 +181,9 @@ It stays behind Envoy, unprivileged, with no internet egress and no provider key
   shell, build secrets never in layers, SBOM and provenance.
 - **Compose:** `compose.yaml` runs the product, `compose.observability.yaml` adds telemetry, and
   `compose.reports.yaml` adds Metabase. Read-only filesystems, dropped capabilities, isolated networks, memory limits, health checks, file secrets.
-- **Helm:** Envoy Gateway routes and policies, autoscaling, disruption budgets, default-deny
-  network policies, restricted pod security, External Secrets, schema-validated values.
+- **Helm:** the same configuration files as Compose, autoscaling, disruption budgets, default-deny
+  network policies, restricted pod security, schema-validated values. See
+  [ADR 0012](adr/0012-the-cluster-runs-the-tested-files.md).
 - **Terraform:** network, EKS with a private endpoint, RDS, ElastiCache, ECR, KMS, IAM through Pod
   Identity, load balancer with WAF, audit logging, backups; `dev`, `staging` and `prod`.
 - **Flux:** pulls signed releases from the registry, so CI never holds cluster credentials. Kyverno
@@ -231,10 +232,10 @@ key, shows an estimated cost first, and is the final gate before production.
 .github/workflows/  CI, security, release, disabled deployment
 api/                Blood API
 agents/             Python package: ingestion, search and agents
-policies/           OPA and Kyverno policies
+policies/           OPA policies
 db/                 migrations, roles, row security
 data/               policies, evaluation questions and dataset licenses
-deploy/             compose, helm, flux
+deploy/             compose, chart, flux
 infra/              Terraform modules and environments
 observability/      collector, dashboards, alerts
 tests/              cross-service suites
@@ -269,8 +270,8 @@ Each phase ends with its tests passing and its documentation written.
 - The Claude integration stays unverified against the real API until a key is available.
 - 8 GB of RAM: Docker has 5 GB, so profiles run in turns and Kubernetes tests use a reduced set.
 - Verified in phase 1: Keycloak uses about 540 MB, and Blood's driver works through PgBouncer.
-- To verify in phase 6: Valkey with Envoy limits.
-- To verify in phase 6: Flux verification of signatures made with the current Cosign version.
+- Limits at the gateway are for each copy of it. A shared limit needs Valkey, and is left for when it matters.
+- To verify with the first release: that Flux and Kyverno accept signatures made with the current Cosign version.
 
 ## 13. Gaps found in the scope review
 

@@ -1,0 +1,8 @@
+apiVersion: v2
+name: blood-customer-rag
+description: Answers customer questions with Claude. API in Blood, agents in Python, permissions in Envoy, OPA and PostgreSQL.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.33.0-0"
+sources: [https://github.com/Frnn4268/blood-customer-rag]

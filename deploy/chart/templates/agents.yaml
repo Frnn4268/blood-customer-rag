@@ -1,0 +1,118 @@
+{{- $me := dict "name" "agents" "root" $ }}
+{{- $exit := dict "name" "egress" "root" $ }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agents
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  # A fixed number: each copy answers two questions at once, and more copies spend money faster.
+  replicas: {{ .Values.agents.replicas }}
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+    spec:
+      {{- include "pod" (dict "user" 65532) | nindent 6 }}
+      {{- include "spread" $me | nindent 6 }}
+      # Longer than a question may take. A question that is cut off is taken again by another copy.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: agents
+          image: {{ .Values.images.agents }}
+          env:
+            - { name: DB_HOST, value: {{ .Values.database.host | quote }} }
+            - { name: DB_USER, value: agents }
+            - { name: DB_NAME, value: app }
+            - { name: DB_PASSWORD_FILE, value: /run/secrets/db_agents_password }
+            - { name: DB_CA_FILE, value: /run/secrets/db.crt }
+            - { name: ANTHROPIC_API_KEY_FILE, value: /run/anthropic/anthropic_api_key }
+            - { name: HTTPS_PROXY, value: "http://egress:3128" }
+            - { name: GRAPH_HOST, value: graph }
+            - { name: GRAPH_USER, value: agents }
+            - { name: GRAPH_PASSWORD_FILE, value: /run/secrets/graph_agents_password }
+            - { name: GRAPH_CA_FILE, value: /run/secrets/graph.crt }
+            - { name: DAILY_BUDGET_USD, value: {{ .Values.agents.dailyBudgetUsd | quote }} }
+            {{- with .Values.telemetry.collector }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://{{ . }}:4318" }
+            - { name: NO_PROXY, value: {{ . | quote }} }
+            {{- end }}
+          {{- include "container" . | nindent 10 }}
+          resources:
+            requests: { cpu: 250m, memory: 400Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: secrets, mountPath: /run/secrets, readOnly: true }
+            - { name: anthropic, mountPath: /run/anthropic, readOnly: true }
+      volumes:
+        # Without a key the service waits for one, and the API refuses questions.
+        - name: anthropic
+          secret: { secretName: anthropic, optional: true, defaultMode: 0440 }
+        {{- include "secrets" (list
+          (dict "secret" "agents" "keys" (list "db_agents_password" "graph_agents_password"))
+          (dict "secret" "graph-tls" "keys" (list "graph.crt"))) | nindent 8 }}
+---
+# The only way out for the agents, and it leads only to Anthropic.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: egress
+  labels: {{- include "labels" $exit | nindent 4 }}
+data:
+  envoy.yaml: |
+    {{- .Files.Get "files/egress.yaml" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: egress
+  labels: {{- include "labels" $exit | nindent 4 }}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {{- include "selector" $exit | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $exit | nindent 8 }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/egress.yaml" | sha256sum }}
+    spec:
+      {{- include "pod" (dict "user" 65532) | nindent 6 }}
+      {{- include "spread" $exit | nindent 6 }}
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+          args: [-c, /etc/envoy/envoy.yaml, --log-level, warn, --concurrency, "1"]
+          {{- include "container" . | nindent 10 }}
+          ports: [{ name: proxy, containerPort: 3128 }]
+          readinessProbe: { tcpSocket: { port: proxy }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: proxy }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          volumeMounts: [{ name: config, mountPath: /etc/envoy, readOnly: true }]
+      volumes:
+        - name: config
+          configMap: { name: egress }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: egress
+  labels: {{- include "labels" $exit | nindent 4 }}
+spec:
+  selector: {{- include "selector" $exit | nindent 4 }}
+  ports: [{ name: proxy, port: 3128, targetPort: proxy }]
+{{- range list $me $exit }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .name }}
+  labels: {{- include "labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {{- include "selector" . | nindent 6 }}
+{{- end }}

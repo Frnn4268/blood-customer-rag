@@ -11,6 +11,9 @@ psql --no-psqlrc --set ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname post
 \set ingest_password `cat /run/secrets/db_ingest_password`
 \set reports_password `cat /run/secrets/db_reports_password`
 
+-- The administrator of Amazon RDS is no superuser, and may only give a database to a role that it can become.
+SET createrole_self_grant = 'set';
+
 -- Permissions belong to these roles, which cannot log in.
 CREATE ROLE api_access NOLOGIN;
 CREATE ROLE agents_access NOLOGIN;
@@ -38,8 +41,7 @@ ALTER ROLE api SET idle_in_transaction_session_timeout = '5s';
 ALTER ROLE api SET timezone = 'UTC';
 ALTER ROLE agents SET statement_timeout = '10s';
 ALTER ROLE agents SET idle_in_transaction_session_timeout = '10s';
--- Reports are for analysts, and only read. What this login may see at all is set by its permissions.
-ALTER ROLE reports SET app.role = 'analyst';
+-- What this login may see is set by its permissions.
 ALTER ROLE reports SET default_transaction_read_only = on;
 ALTER ROLE reports SET statement_timeout = '30s';
 
@@ -49,5 +51,5 @@ GRANT CONNECT ON DATABASE app TO api, agents, ingest, reports;
 REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
 
 \connect app
-CREATE EXTENSION vector;
+CREATE EXTENSION IF NOT EXISTS vector;
 SQL

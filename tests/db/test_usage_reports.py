@@ -26,7 +26,7 @@ def used(database: Database):
 
 
 def test_reports_have_numbers_and_no_texts(used: Database):
-    with used.session("reports") as connection:
+    with used.session("reports", role="analyst") as connection:
         seen = {view: connection.execute(f"SELECT * FROM reporting.{view}").fetchall() for view in VIEWS}
     assert [row[1:5] for row in seen["usage_by_day"]] == [("router", "haiku", 2, 0)]
     assert [row[1:] for row in seen["questions_by_day"]] == [("abstained", "rejected", 1)]

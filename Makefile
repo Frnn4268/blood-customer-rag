@@ -49,7 +49,7 @@ down: ## Stop the local environment and keep its data
 	docker compose -f compose.yaml -f compose.observability.yaml -f compose.reports.yaml down
 
 .PHONY: test
-test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry test-reports ## Run every test
+test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry test-reports test-chart test-cluster ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -101,6 +101,16 @@ test-reports: ## Check what Metabase shows, and what it cannot reach
 test-alerts: ## Test that alerts sound when they should
 	docker compose -f compose.yaml -f compose.observability.yaml run --rm --no-deps --entrypoint promtool \
 		--workdir /etc/prometheus prometheus test rules alerts_test.yaml
+
+.PHONY: test-chart
+test-chart: ## Check the Helm chart and what it renders
+	scripts/check-chart.sh
+
+.PHONY: test-cluster
+test-cluster: ## Install the chart in a disposable local cluster
+	docker compose build api agents
+	docker compose --profile data build ingest
+	cd tests && uv run --locked pytest cluster
 
 .PHONY: secrets
 secrets: ## Scan the full Git history for secrets (needs Docker)
