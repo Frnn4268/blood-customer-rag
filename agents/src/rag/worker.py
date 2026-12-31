@@ -19,10 +19,11 @@ import anthropic
 import psycopg
 from psycopg.types.json import Jsonb
 
-from rag import prompts
-from rag.answering import Finder, Outcome, Question, Team
+from rag import graph, prompts
+from rag.answering import Finder, Outcome, Question, Related, Team
 from rag.claude import JUDGE, ROUTER, WRITER, Budget, Call, Claude, Unavailable
 from rag.database import Caller, acting_for, connect
+from rag.graph import GraphUnavailable, Products
 from rag.models import Embedder
 from rag.privacy import mask
 from rag.search import Search
@@ -98,12 +99,14 @@ class Worker:
         connect: Callable[[], psycopg.Connection],
         client: anthropic.Anthropic,
         search: Finder,
+        products: Related,
         *,
         daily_usd: Decimal = Decimal(5),
     ):
         self._connect = connect
         self._client = client
         self._search = search
+        self._products = products
         self._daily_usd = daily_usd
         self._problem: str | None = None
         self._ask_claude_after = 0.0
@@ -174,9 +177,9 @@ class Worker:
                     " VALUES ('question.answer', %s, true, %s)",
                     (f"customer:{job.customer_id}", job.trace_id),
                 )
-            team = Team(Claude(self._client, Budget(), calls.append), self._search, reading)
+            team = Team(Claude(self._client, Budget(), calls.append), self._search, self._products, reading)
             outcome = team.answer(Question(mask(job.question), job.customer_id))
-        except Unavailable as error:
+        except (Unavailable, GraphUnavailable) as error:
             return "failed", Outcome("abstained", reason=str(error))
         return outcome.state, outcome
 
@@ -226,6 +229,7 @@ def main() -> None:
         connect,
         anthropic.Anthropic(api_key=key),
         Search(Embedder(Path(os.environ.get("ASSETS_DIR", "/assets")) / "models" / "embedder")),
+        Products(graph.connect()),
         daily_usd=Decimal(os.environ.get("DAILY_BUDGET_USD", "5")),
     )
     worker.stopping = stop
