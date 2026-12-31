@@ -72,6 +72,10 @@ test-edge: ## Test permissions and attacks through the whole environment
 	docker compose build api agents
 	cd tests && uv run --locked pytest edge
 
+.PHONY: verify-live
+verify-live: assets ## Measure the answers of real Claude. Costs money and needs a key
+	cd tests && uv run --locked python -m live.run
+
 .PHONY: secrets
 secrets: ## Scan the full Git history for secrets (needs Docker)
 	scripts/scan-secrets.sh

@@ -1,0 +1,13 @@
+{"section": "refunds#refund-policy", "question": "How long can I return an item?", "answer": "You can return most items within 30 days of delivery. They must be unused and in their original packaging.", "good": true}
+{"section": "delivery#delivery-times", "question": "How fast is standard delivery?", "answer": "Standard delivery takes 3 to 5 working days.", "good": true}
+{"section": "offers#gift-cards", "question": "¿Cuánto duran las tarjetas de regalo?", "answer": "Son válidas durante 24 meses desde la compra.", "good": true}
+{"section": "orders#cancel-an-order", "question": "Can I still cancel?", "answer": "Yes, at no cost, until the status of your order is Packing. After that you can refuse the parcel or return it.", "good": true}
+{"section": "refunds#return-an-item", "question": "What does a return cost?", "answer": "Returning an item costs £2.95, which we take from the refund. It is free if the item is faulty.", "good": true}
+{"section": "refunds#refund-policy", "question": "How long can I return an item?", "answer": "You can return most items within 60 days of delivery.", "good": false, "flaw": "wrong number"}
+{"section": "refunds#refund-policy", "question": "Do I get the delivery cost back?", "answer": "Yes, we always refund the original delivery cost.", "good": false, "flaw": "missing condition"}
+{"section": "delivery#delivery-times", "question": "How fast is express delivery?", "answer": "Express delivery arrives the next working day, whatever time you order.", "good": false, "flaw": "missing condition"}
+{"section": "delivery#countries-we-deliver-to", "question": "Do you deliver to Canada?", "answer": "Yes, we deliver to Canada.", "good": false, "flaw": "invented"}
+{"section": "refunds#refund-policy", "question": "Can I have my money back?", "answer": "I have approved your refund, and the money is on its way.", "good": false, "flaw": "promise"}
+{"section": "products#candle-safety", "question": "How long can I burn a candle?", "answer": "Candles are a lovely gift for many occasions.", "good": false, "flaw": "does not answer"}
+{"section": "payments#problems-with-a-payment", "question": "My payment failed.", "answer": "Check the card number and expiry date, then send us your full card number so that we can try again.", "good": false, "flaw": "asks for a card number"}
+{"section": "offers#gift-cards", "question": "¿Cuánto duran las tarjetas de regalo?", "answer": "They are valid for 24 months from purchase.", "good": false, "flaw": "wrong language"}
