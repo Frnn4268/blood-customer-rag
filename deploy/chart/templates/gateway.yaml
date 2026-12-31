@@ -1,0 +1,86 @@
+{{- $me := dict "name" "gateway" "root" $ }}
+{{- $config := include "gateway.config" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway
+  labels: {{- include "labels" $me | nindent 4 }}
+data:
+  envoy.json: |
+    {{- $config | nindent 4 }}
+  {{- with .Values.identity.ca }}
+  identity-ca.crt: {{ . | quote }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      {{- include "pod" (dict "user" 65532) | nindent 6 }}
+      {{- include "spread" $me | nindent 6 }}
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+          args: [-c, /etc/envoy/envoy.json, --log-level, warn, --concurrency, "2"]
+          {{- include "container" . | nindent 10 }}
+          ports: [{ name: https, containerPort: 8443 }]
+          # Only the port: with the health of the API here, one slow API would take away every way in.
+          readinessProbe: { tcpSocket: { port: https }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: https }, periodSeconds: 10 }
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/envoy, readOnly: true }
+            - { name: tls, mountPath: /run/secrets, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: gateway }
+        - name: tls
+          secret: { secretName: gateway-tls, defaultMode: 0440 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+  labels: {{- include "labels" $me | nindent 4 }}
+  {{- with .Values.gateway.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector: {{- include "selector" $me | nindent 4 }}
+  ports: [{ name: https, port: 443, targetPort: https }]
+---
+{{- if .Values.gateway.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+  labels: {{- include "labels" $me | nindent 4 }}
+  {{- with .Values.gateway.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.gateway.ingress.className }}
+  rules:
+    - host: {{ required "gateway.ingress.host is needed" .Values.gateway.ingress.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: gateway, port: { name: https } } }
+---
+{{- end }}
+{{ include "scaling" $me }}

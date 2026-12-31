@@ -1,0 +1,51 @@
+# Secrets are not values. The namespace has to hold them before the first install: see README.md.
+
+images:
+  # Each needs a digest, so that what was tested and signed is what runs.
+  api: ""
+  agents: ""
+  ingest: ""
+
+identity:
+  # What tokens name as their issuer, and where Envoy finds the keys that sign them.
+  issuer: ""
+  jwksUri: ""
+  # Only for a server inside your network: the certificates that sign its certificate, in PEM, and where it is.
+  ca: ""
+  cidrs: []
+
+database:
+  host: ""
+  # The certificates that sign the certificate of the server, in PEM.
+  ca: ""
+  # Where the database is, for the network policies.
+  cidrs: []
+  # The administrator who creates the logins, once.
+  adminUser: postgres
+
+gateway:
+  replicas: { min: 2, max: 6 }
+  # How many proxies stand in front, such as 1 for a load balancer that adds X-Forwarded-For. With a wrong number a
+  # client can choose its address, or all clients share one.
+  trustedProxies: 1
+  service: { type: ClusterIP, annotations: {} }
+  ingress: { enabled: false, className: alb, host: "", annotations: {} }
+
+api:
+  replicas: { min: 2, max: 6 }
+
+agents:
+  replicas: 2
+  dailyBudgetUsd: 5
+
+graph:
+  storage: { size: 1Gi, className: "" }
+
+ingest:
+  # `knowledge` loads the policies. `retail` and `graph` load the sample sales.
+  sources: [knowledge]
+
+telemetry:
+  # Host of an OpenTelemetry Collector with ports 4317 and 4318. Empty sends nothing.
+  collector: ""
+  namespace: observability

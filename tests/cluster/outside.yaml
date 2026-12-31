@@ -1,0 +1,96 @@
+# What a real cluster finds outside: a database like Amazon RDS, whose administrator is no superuser, and a sign-in
+# server that only publishes its keys.
+apiVersion: v1
+kind: Namespace
+metadata: { name: outside }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: db, namespace: outside, labels: { app: db } }
+spec:
+  securityContext: { runAsUser: 999, runAsGroup: 999, fsGroup: 999 }
+  containers:
+    - name: postgres
+      image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+      command: [/bin/bash, -c]
+      args:
+        - >-
+          install -m 600 /tls/tls.key /var/run/postgresql/server.key &&
+          exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/tls.crt
+          -c ssl_key_file=/var/run/postgresql/server.key
+      env:
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: db, key: superuser } } }
+        - { name: ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: db, key: admin } } }
+      volumeMounts: [{ name: tls, mountPath: /tls }, { name: start, mountPath: /docker-entrypoint-initdb.d }]
+      readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1] }, periodSeconds: 2 }
+  volumes:
+    - name: tls
+      secret: { secretName: tls, defaultMode: 0440 }
+    - name: start
+      configMap: { name: db-start }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: db-start, namespace: outside }
+data:
+  # The administrator of RDS may create extensions through a role that only exists there.
+  admin.sh: |
+    psql -U postgres -c "CREATE ROLE rag_admin LOGIN CREATEROLE CREATEDB PASSWORD '$ADMIN_PASSWORD'"
+    psql -U postgres -d template1 -c "CREATE EXTENSION vector"
+---
+apiVersion: v1
+kind: Service
+metadata: { name: db, namespace: outside }
+spec: { selector: { app: db }, ports: [{ port: 5432 }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: identity, namespace: outside, labels: { app: identity } }
+spec:
+  containers:
+    - name: envoy
+      image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+      args: [-c, /config/envoy.yaml, --log-level, warn, --concurrency, "1"]
+      volumeMounts: [{ name: tls, mountPath: /tls }, { name: config, mountPath: /config }]
+  volumes:
+    - name: tls
+      secret: { secretName: tls }
+    - name: config
+      configMap: { name: identity }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: identity, namespace: outside }
+spec: { selector: { app: identity }, ports: [{ port: 443, targetPort: 8443 }] }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: identity, namespace: outside }
+data:
+  envoy.yaml: |
+    static_resources:
+      listeners:
+        - address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+          filter_chains:
+            - transport_socket:
+                name: envoy.transport_sockets.tls
+                typed_config:
+                  "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+                  common_tls_context:
+                    tls_certificates:
+                      - { certificate_chain: { filename: /tls/tls.crt }, private_key: { filename: /tls/tls.key } }
+              filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: keys
+                    route_config:
+                      virtual_hosts:
+                        - name: keys
+                          domains: ["*"]
+                          routes:
+                            - { match: { path: /keys }, direct_response: { status: 200, body: { filename: /config/keys.json } } }
+                    http_filters:
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router

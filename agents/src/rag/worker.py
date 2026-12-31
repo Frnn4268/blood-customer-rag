@@ -244,7 +244,7 @@ def main() -> None:
         signal.signal(number, lambda *_: stop.set())
     key_file = Path(os.environ["ANTHROPIC_API_KEY_FILE"])
     # Without a key there is nothing to do, and nothing here pretends to be Claude.
-    while not (key := key_file.read_text().strip()):
+    while not (key := key_file.read_text().strip() if key_file.exists() else ""):
         log("warning", "no Anthropic API key, so the API refuses questions")
         if stop.wait(60):
             return
