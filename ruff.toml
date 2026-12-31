@@ -1,6 +1,10 @@
 line-length = 120
 target-version = "py311"
 
+[per-file-target-version]
+"agents/**" = "py313"
+"tests/**" = "py313"
+
 [lint]
 select = ["A", "ARG", "B", "C4", "E", "F", "I", "PT", "RET", "RUF", "S", "SIM", "UP", "W"]
 

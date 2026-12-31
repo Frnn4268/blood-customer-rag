@@ -1,0 +1,232 @@
+"""The team of agents that answers one question, as a LangGraph graph.
+
+No agent has tools. Models only choose searches, write text and judge it. All reading is done here, with
+fixed queries that run as the caller, so an agent that obeys an attacker still reaches nothing new.
+"""
+
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from html import escape
+from typing import Literal, Protocol, TypedDict
+
+import psycopg
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, ConfigDict
+
+from rag import prompts
+from rag.checks import Citation, Draft, inspect
+from rag.claude import JUDGE, ROUTER, BudgetExceeded, Claude, Declined
+from rag.evidence import Evidence, from_passage, order_details, recent_orders
+from rag.search import Passage
+
+MAX_ROUNDS = 3
+MAX_REPAIRS = 2
+
+
+class Route(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: Literal["policy", "orders", "both", "other"]
+    searches: list[str]
+    orders: list[str]
+
+
+class Grade(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sufficient: bool
+    searches: list[str]
+
+
+class Verdict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Written before the decision, so the decision follows from it.
+    reason: str
+    approved: bool
+
+
+@dataclass(frozen=True)
+class Question:
+    text: str
+    # The customer whose orders may be used. Comes from the token or from a checked assignment.
+    customer_id: int | None
+
+
+@dataclass(frozen=True)
+class Outcome:
+    state: Literal["answered", "abstained"]
+    text: str = ""
+    citations: tuple[Citation, ...] = ()
+    # For the log and the dashboards. Never shown to the customer.
+    reason: str = ""
+
+
+class Finder(Protocol):
+    def find(self, cursor: psycopg.Cursor, question: str, limit: int = 5) -> list[Passage]: ...
+
+
+class _State(TypedDict, total=False):
+    route: Route
+    searches: list[str]
+    evidence: list[Evidence]
+    grade: Grade
+    rounds: int
+    repairs: int
+    complaints: list[str]
+    draft: Draft
+    outcome: Outcome
+
+
+def _data(label: str, text: str) -> dict:
+    """Names the block. Text inside it cannot end it early."""
+    return {"type": "text", "text": f"<{label}>\n{escape(text, quote=False)}\n</{label}>"}
+
+
+def _clean(searches: list[str]) -> list[str]:
+    return [search.strip()[:200] for search in searches if search.strip()][:3]
+
+
+class Team:
+    def __init__(
+        self,
+        claude: Claude,
+        search: Finder,
+        reading: Callable[[], AbstractContextManager[psycopg.Cursor]],
+        *,
+        jury: Literal["always", "doubts"] = "always",
+    ):
+        """`reading` opens a transaction in which PostgreSQL shows only what the caller may see."""
+        self._claude = claude
+        self._search = search
+        self._reading = reading
+        self._jury = jury
+
+    def answer(self, question: Question) -> Outcome:
+        try:
+            return self._graph(question).invoke({"evidence": [], "complaints": [], "rounds": 0, "repairs": 0})[
+                "outcome"
+            ]
+        except BudgetExceeded:
+            return Outcome("abstained", reason="budget")
+        except Declined as declined:
+            return Outcome("abstained", reason=str(declined))
+
+    def _graph(self, question: Question):
+        graph = StateGraph(_State)
+        graph.add_node("route", lambda _: self._route(question))
+        graph.add_node("read_orders", lambda state: self._read_orders(question, state))
+        graph.add_node("search", self._find)
+        graph.add_node("grade", lambda state: self._grade(question, state))
+        graph.add_node("write", lambda state: self._write(question, state))
+        graph.add_node("judge", lambda state: self._judge(question, state))
+        graph.add_node("abstain", lambda state: {"outcome": self._abstention(state)})
+        graph.add_node("deliver", lambda s: {"outcome": Outcome("answered", s["draft"].text, s["draft"].citations)})
+
+        graph.add_edge(START, "route")
+        graph.add_conditional_edges("route", self._after_route, ["read_orders", "search", "abstain"])
+        graph.add_conditional_edges("read_orders", self._after_orders, ["search", "write", "abstain"])
+        graph.add_edge("search", "grade")
+        graph.add_conditional_edges("grade", self._after_grade, ["search", "write", "abstain"])
+        graph.add_conditional_edges("write", self._after_write, ["write", "judge", "deliver", "abstain"])
+        graph.add_conditional_edges("judge", self._after_judge, ["write", "deliver", "abstain"])
+        graph.add_edge("abstain", END)
+        graph.add_edge("deliver", END)
+        return graph.compile()
+
+    # Finding evidence
+
+    def _route(self, question: Question) -> _State:
+        route = self._claude.decide("router", ROUTER, prompts.ROUTER, [_data("question", question.text)], Route)
+        return {"route": route, "searches": _clean(route.searches) or [question.text[:200]]}
+
+    def _after_route(self, state: _State) -> str:
+        return {"policy": "search", "other": "abstain"}.get(state["route"].topic, "read_orders")
+
+    def _read_orders(self, question: Question, state: _State) -> _State:
+        if question.customer_id is None:
+            return {}
+        with self._reading() as cursor:
+            named = order_details(cursor, question.customer_id, state["route"].orders)
+            return {"evidence": named or recent_orders(cursor, question.customer_id)}
+
+    def _after_orders(self, state: _State) -> str:
+        if state["route"].topic == "both":
+            return "search"
+        return "write" if state["evidence"] else "abstain"
+
+    def _find(self, state: _State) -> _State:
+        known = {item.id: item for item in state["evidence"]}
+        with self._reading() as cursor:
+            for search in state["searches"]:
+                for passage in self._search.find(cursor, search):
+                    item = from_passage(passage)
+                    known.setdefault(item.id, item)
+        # A round that finds nothing new ends the loop.
+        grew = len(known) > len(state["evidence"])
+        return {"evidence": list(known.values()), "rounds": state["rounds"] + 1 if grew else MAX_ROUNDS}
+
+    def _grade(self, question: Question, state: _State) -> _State:
+        content = [_data("passages", self._as_text(state["evidence"])), _data("question", question.text)]
+        grade = self._claude.decide("grader", ROUTER, prompts.GRADER, content, Grade)
+        return {"grade": grade, "searches": _clean(grade.searches)}
+
+    def _after_grade(self, state: _State) -> str:
+        if state["evidence"] and state["grade"].sufficient:
+            return "write"
+        return "search" if state["searches"] and state["rounds"] < MAX_ROUNDS else "abstain"
+
+    # Writing and judging
+
+    def _write(self, question: Question, state: _State) -> _State:
+        content = [item.block() for item in state["evidence"]]
+        if state["complaints"]:
+            content.append(_data("earlier_draft", state["draft"].text))
+            content.append(_data("problems_to_fix", "\n".join(state["complaints"])))
+        content.append(_data("question", question.text))
+        draft = inspect(self._claude.write("writer", prompts.WRITER, content), state["evidence"])
+        repairs = state["repairs"] + bool(state["complaints"])
+        complaints = [f"The draft {problem}." for problem in draft.problems]
+        return {"draft": draft, "repairs": repairs, "complaints": complaints}
+
+    def _after_write(self, state: _State) -> str:
+        if state["draft"].problems:
+            return "write" if state["repairs"] < MAX_REPAIRS else "abstain"
+        private = any(item.private for item in state["evidence"])
+        return "judge" if self._jury == "always" or private or state["draft"].doubts else "deliver"
+
+    def _judge(self, question: Question, state: _State) -> _State:
+        cited = {citation.source for citation in state["draft"].citations}
+        content = [
+            _data("evidence", self._as_text(state["evidence"])),
+            _data("question", question.text),
+            _data("answer", state["draft"].text),
+            _data("notes", f"Cited: {', '.join(sorted(cited))}. Doubts: {'; '.join(state['draft'].doubts) or 'none'}."),
+        ]
+
+        def ask(name: str) -> Verdict:
+            try:
+                return self._claude.decide(f"judge-{name}", JUDGE, prompts.JUDGES[name], content, Verdict)
+            except Declined:
+                # A judge that cannot decide does not approve.
+                return Verdict(reason="The review could not be completed.", approved=False)
+
+        with ThreadPoolExecutor(len(prompts.JUDGES)) as pool:
+            verdicts = list(pool.map(ask, prompts.JUDGES))
+        # Every judge must agree. A majority could outvote the only one that noticed the problem.
+        return {"complaints": [verdict.reason for verdict in verdicts if not verdict.approved]}
+
+    def _after_judge(self, state: _State) -> str:
+        if not state["complaints"]:
+            return "deliver"
+        return "write" if state["repairs"] < MAX_REPAIRS else "abstain"
+
+    def _abstention(self, state: _State) -> Outcome:
+        if state["route"].topic == "other":
+            return Outcome("abstained", reason="not about the shop")
+        if state["complaints"]:
+            return Outcome("abstained", reason="rejected: " + " ".join(state["complaints"])[:300])
+        return Outcome("abstained", reason="not enough evidence")
+
+    @staticmethod
+    def _as_text(evidence: list[Evidence]) -> str:
+        return "\n\n".join(f"[{item.id}] {item.title}\n" + "\n".join(item.lines) for item in evidence)

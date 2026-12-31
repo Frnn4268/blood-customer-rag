@@ -8,5 +8,6 @@
 | [0004](0004-worker-pool-for-blocking-routes.md) | The API keeps its network thread free with a worker pool | Accepted |
 | [0005](0005-permissions-at-the-gateway.md) | Permissions are checked at the gateway and in the database | Accepted |
 | [0006](0006-search-by-meaning.md) | Search uses one vector per section and nothing else | Accepted |
+| [0007](0007-agents-without-tools.md) | A fixed team of agents without tools | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.

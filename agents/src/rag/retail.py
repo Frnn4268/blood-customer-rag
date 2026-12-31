@@ -89,7 +89,7 @@ def build(sheets: list[list[list]]) -> Shop:
 def _insert(cursor: psycopg.Cursor, table: str, types: tuple[str, ...], rows: Iterable[tuple]) -> None:
     """Sends columns as arrays. COPY would be the usual way, but it does not work with row policies."""
     columns = ", ".join(f"%s::{kind}[]" for kind in types)
-    for batch in batched(rows, _BATCH):
+    for batch in batched(rows, _BATCH, strict=False):
         cursor.execute(
             f"INSERT INTO app.{table} SELECT * FROM unnest({columns}) ON CONFLICT DO NOTHING",  # noqa: S608
             [list(column) for column in zip(*batch, strict=True)],
