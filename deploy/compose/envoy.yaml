@@ -1,0 +1,197 @@
+# The only way in. The order of the HTTP filters is part of the security design:
+#   1. remove identity headers sent by the client (step 3 repeats this for the headers it writes)
+#   2. limit each address, before any expensive work
+#   3. verify the token and write the identity headers from its claims
+#   4. limit each user
+#   5. ask OPA whether this role may use this route
+overload_manager:
+  resource_monitors:
+    - name: envoy.resource_monitors.global_downstream_max_connections
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig
+        max_active_downstream_connections: 1000
+
+static_resources:
+  listeners:
+    - name: https
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
+      per_connection_buffer_limit_bytes: 32768
+      filter_chains:
+        - transport_socket_connect_timeout: 5s
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                alpn_protocols: [h2, http/1.1]
+                tls_params: { tls_minimum_protocol_version: TLSv1_2 }
+                tls_certificates:
+                  - certificate_chain: { filename: /run/secrets/gateway.crt }
+                    private_key: { filename: /run/secrets/gateway.key }
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: https
+                server_name: gateway
+                use_remote_address: true
+                normalize_path: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                max_request_headers_kb: 16
+                request_headers_timeout: 5s
+                request_timeout: 10s
+                stream_idle_timeout: 30s
+                common_http_protocol_options:
+                  idle_timeout: 60s
+                  max_headers_count: 50
+                  # `x_auth_role` and `x-auth-role` can look the same to a backend.
+                  headers_with_underscores_action: REJECT_REQUEST
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                  initial_stream_window_size: 65536
+                  initial_connection_window_size: 1048576
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          time: "%START_TIME%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                          method: "%REQ(:METHOD)%"
+                          path: "%PATH(NQ):200%"
+                          status: "%RESPONSE_CODE%"
+                          reason: "%RESPONSE_CODE_DETAILS%"
+                          duration_ms: "%DURATION%"
+                          address: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+                          subject: "%DYNAMIC_METADATA(envoy.filters.http.jwt_authn:token:sub)%"
+                          role: "%DYNAMIC_METADATA(envoy.filters.http.jwt_authn:token:app_role)%"
+                # Refusals made here look like the ones from the API and give no reason.
+                local_reply_config:
+                  body_format:
+                    json_format: { title: Request refused, status: "%RESPONSE_CODE%" }
+                    content_type: application/problem+json
+                route_config:
+                  name: routes
+                  virtual_hosts:
+                    - name: api
+                      domains: ["*"]
+                      routes:
+                        - match: { path: /health/live }
+                          route: { cluster: api, timeout: 2s }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        - match: { prefix: / }
+                          route: { cluster: api, timeout: 10s }
+                http_filters:
+                  - name: envoy.filters.http.header_mutation
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+                      mutations:
+                        request_mutations:
+                          - remove_on_match: { key_matcher: { prefix: x-auth-, ignore_case: true } }
+                        response_mutations:
+                          - append:
+                              header: { key: strict-transport-security, value: max-age=31536000 }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          - append:
+                              header: { key: x-content-type-options, value: nosniff }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          - append:
+                              header: { key: cache-control, value: no-store }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                  - name: limit-each-address
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                      stat_prefix: address
+                      rate_limits:
+                        - actions: [{ remote_address: {} }]
+                      filter_enabled: { default_value: { numerator: 100 } }
+                      filter_enforced: { default_value: { numerator: 100 } }
+                      token_bucket: { max_tokens: 2000, tokens_per_fill: 1000, fill_interval: 1s }
+                      descriptors:
+                        - entries: [{ key: remote_address }]
+                          token_bucket: { max_tokens: 200, tokens_per_fill: 50, fill_interval: 1s }
+                  - name: envoy.filters.http.jwt_authn
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+                      providers:
+                        keycloak:
+                          issuer: http://localhost:8180/realms/rag
+                          audiences: [rag-api]
+                          require_expiration: true
+                          clock_skew_seconds: 5
+                          # Only this header. By default a token in the URL works too, and URLs end up in logs.
+                          from_headers: [{ name: authorization, value_prefix: "Bearer " }]
+                          payload_in_metadata: token
+                          claim_to_headers:
+                            - { header_name: x-auth-subject, claim_name: sub }
+                            - { header_name: x-auth-role, claim_name: app_role }
+                            - { header_name: x-auth-customer-id, claim_name: customer_id }
+                          remote_jwks:
+                            http_uri:
+                              uri: http://identity:8080/realms/rag/protocol/openid-connect/certs
+                              cluster: identity
+                              timeout: 2s
+                            cache_duration: 300s
+                            async_fetch: { fast_listener: true }
+                      rules:
+                        - match: { path: /health/live }
+                        - match: { prefix: / }
+                          requires: { provider_name: keycloak }
+                  - name: limit-each-user
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit
+                      stat_prefix: user
+                      rate_limits:
+                        - actions:
+                            - request_headers: { header_name: x-auth-subject, descriptor_key: user }
+                      filter_enabled: { default_value: { numerator: 100 } }
+                      filter_enforced: { default_value: { numerator: 100 } }
+                      token_bucket: { max_tokens: 2000, tokens_per_fill: 1000, fill_interval: 1s }
+                      descriptors:
+                        - entries: [{ key: user }]
+                          token_bucket: { max_tokens: 50, tokens_per_fill: 10, fill_interval: 1s }
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      transport_api_version: V3
+                      grpc_service: { envoy_grpc: { cluster_name: policy }, timeout: 0.5s }
+                      failure_mode_allow: false
+                      status_on_error: { code: ServiceUnavailable }
+                      metadata_context_namespaces: [envoy.filters.http.jwt_authn]
+                      # OPA decides from the verified claims and never needs the headers.
+                      allowed_headers: { patterns: [{ exact: x-request-id }] }
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: api
+      type: STRICT_DNS
+      connect_timeout: 1s
+      circuit_breakers:
+        thresholds: [{ max_connections: 64, max_pending_requests: 64, max_requests: 128, max_retries: 0 }]
+      load_assignment:
+        cluster_name: api
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: api, port_value: 8080 } } } }] }]
+    - name: identity
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: identity
+        endpoints:
+          [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: identity, port_value: 8080 } } } }] }]
+    - name: policy
+      type: STRICT_DNS
+      connect_timeout: 0.5s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: policy
+        endpoints:
+          [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: policy, port_value: 9191 } } } }] }]

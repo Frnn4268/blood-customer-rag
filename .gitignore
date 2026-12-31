@@ -40,3 +40,6 @@ htmlcov/
 .idea/
 .vscode/
 /reports/
+
+# Throwaway credentials for the local environment
+/.local/
