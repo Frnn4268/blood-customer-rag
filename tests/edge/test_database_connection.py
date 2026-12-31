@@ -37,9 +37,13 @@ def test_the_database_accepts_only_service_logins_with_tls(edge: Edge):
 
 def test_limits_survive_the_connection_pool(edge: Edge):
     settings = edge.sql(
-        "SELECT array_to_string(setconfig, ',') FROM pg_db_role_setting JOIN pg_roles r ON r.oid = setrole"
+        "SELECT rolname, array_to_string(setconfig, ',') FROM pg_db_role_setting JOIN pg_roles r ON r.oid = setrole"
+        " ORDER BY rolname"
     )
-    assert settings == "statement_timeout=3s,idle_in_transaction_session_timeout=5s,TimeZone=UTC"
+    assert settings.splitlines() == [
+        "agents|statement_timeout=10s,idle_in_transaction_session_timeout=10s",
+        "api|statement_timeout=3s,idle_in_transaction_session_timeout=5s,TimeZone=UTC",
+    ]
 
 
 def test_the_api_recovers_after_a_database_restart(edge: Edge, tokens: dict[str, str]):
