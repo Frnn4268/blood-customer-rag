@@ -50,6 +50,7 @@ Documents and model output are untrusted even though they arrive from inside the
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
 | T12 | An agent changes an order (T, E) | Agents only write requests down; a person decides; PostgreSQL enforces it | Active | `Database`, `API`, `Agents` and `Edge` jobs |
+| T13 | Learning what one customer bought from product advice (I) | The graph holds no customers; pairs need 20 buyers; read-only login | Active | `Agents` job |
 
 ## Accepted risks
 
