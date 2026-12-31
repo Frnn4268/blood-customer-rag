@@ -1,0 +1,95 @@
+namespace api
+
+priv const VALID: [(str, str); 4] = [
+    ("DB_HOST", "db"),
+    ("DB_USER", "api"),
+    ("DB_NAME", "app"),
+    ("DB_PASSWORD_FILE", "/run/secrets/db"),
+]
+
+/// Loads settings from `VALID` plus `extra`, which wins, with `password` as the secret file.
+priv fn load(extra: [(str, str)], password: str) -> Result<Settings, str> {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        for (name, value) in VALID { std.sys.Env.TestControl.set(name, value) }
+        for (name, value) in extra { std.sys.Env.TestControl.set(name, value) }
+        try {
+            std.sys.Fs.make_dir_all("/run/secrets")?
+            std.sys.write_text("/run/secrets/db", password)?
+            .Ok(Settings.load()?)
+        } catch {
+            SettingsError { message } => .Err(message),
+            std.sys.IoError { .. } => .Err("fixture"),
+        }
+    }
+}
+
+priv fn refused(extra: [(str, str)], password: str) -> str {
+    match load(extra, password) {
+        .Ok(_) => "accepted",
+        .Err(message) => message,
+    }
+}
+
+test "settings use safe defaults and strip the newline from the password file" {
+    let .Ok(s) = load([], "s3cret\n") else { fail std.Malformed { at: 0 } }
+    assert s.port == 8080
+    assert s.workers == 8
+    assert s.db.password == "s3cret"
+}
+
+test "settings refuse missing and out-of-range values" {
+    assert refused([("DB_HOST", "")], "x") == "DB_HOST is required"
+    assert refused([("PORT", "0")], "x") == "PORT must be between 1 and 65535"
+    assert refused([("PORT", "65536")], "x") == "PORT must be between 1 and 65535"
+    assert refused([("PORT", "99999999999999999999999")], "x") == "PORT must be between 1 and 65535"
+    assert refused([("WORKERS", "-1")], "x") == "WORKERS must be between 1 and 64"
+    assert refused([], " \n") == "DB_PASSWORD_FILE is missing or empty"
+    assert refused([("DB_PASSWORD_FILE", "/nope")], "x") == "DB_PASSWORD_FILE is missing or empty"
+}
+
+test "liveness answers without a database and sets security headers" {
+    provide { std.Log.Null, std.sys.Clock.Test } {
+        provide { Exchange.Api } {
+            let res = http.TestServer.new()?.get("/health/live")
+            assert res.status == 200
+            assert res.json<Health>()?.status == "ok"
+            assert (res.header("Cache-Control") ?? "") == "no-store"
+            assert (res.header("X-Content-Type-Options") ?? "") == "nosniff"
+        }
+    }
+}
+
+test "unknown routes and methods answer with problem details" {
+    provide { std.Log.Null, std.sys.Clock.Test } {
+        provide { Exchange.Api } {
+            let server = http.TestServer.new()?
+            let missing = server.get("/nope")
+            assert missing.status == 404
+            assert (missing.content_type() ?? "") == "application/problem+json"
+            assert server.call(http.TestReq.post("/health/live")).status == 405
+        }
+    }
+}
+
+test "the request log never contains the raw path" {
+    provide { std.sys.Stdio.Capture, std.sys.Clock.Test, std.Log.Null } {
+        provide { log.Stderr(log.Stderr.Config { format: .Json }) } {
+            provide { Exchange.Api } {
+                let res = http.TestServer.new()?.get("/customers/ana@example.com?card=4111")
+                assert res.status == 404
+            }
+        }
+        let written = std.sys.Stdio.CaptureControl.stderr_text()?
+        assert written.contains("unmatched")
+        assert !written.contains("ana@example.com")
+        assert !written.contains("4111")
+    }
+}
+
+test "readiness follows the database" {
+    provide { std.Log.Null, sql.Recorder(.Postgres) } {
+        sql.RecorderCtrl.push_rows_err(sql.Error.Timeout)
+        assert answer(READY).status == 503
+        assert answer(999).status == 404
+    }
+}

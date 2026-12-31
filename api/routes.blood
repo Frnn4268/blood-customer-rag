@@ -1,0 +1,42 @@
+namespace api
+
+priv const LIVE: u32 = 1
+priv const READY: u32 = 2
+
+priv fn route_name(id: u32) -> str {
+    match id {
+        LIVE => "/health/live",
+        READY => "/health/ready",
+        _ => "unmatched",
+    }
+}
+
+/// Runs on the single network thread, so nothing here may block. Routes that query the database
+/// use `BodyPlan.Worker` and are answered by `answer`.
+layer Exchange.Api: http.Exchange needs { std.Log, std.sys.Clock } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add_with_plan(.Get, "/health/live", LIVE, http.BodyPlan.Discard)?
+        b.add_with_plan(.Get, "/health/ready", READY, http.BodyPlan.Worker {})?
+    }
+
+    fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        http.Outcome.Reply(match meta.route_id {
+            LIVE => http.Response.json(200, Health { status: "ok" }),
+            _ => http.Response.status_problem(meta.match_status),
+        })
+    }
+
+    /// Adds security headers and writes one log line per response. The raw path is left out because
+    /// it is untrusted and can hold personal data.
+    fn on_send(meta: http.RequestMeta, mut head: http.ResponseHead) {
+        head.headers.set("Cache-Control", "no-store") ?? ()
+        head.headers.set("X-Content-Type-Options", "nosniff") ?? ()
+        let route = route_name(meta.route_id)
+        let elapsed_ms = std.sys.Clock.now().saturating_sub(meta.start_ns) / 1_000_000
+        std.Log.log(.Info, "http", "request", [
+            .Str("route", route),
+            .Uint("status", head.status.to_u64()),
+            .Uint("duration_ms", elapsed_ms),
+        ], meta.trace)
+    }
+}

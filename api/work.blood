@@ -1,0 +1,42 @@
+namespace api
+
+/// The longest a request may hold a worker. PostgreSQL's own `statement_timeout` is shorter, but it
+/// cannot help when the server or the network stops responding.
+priv const WORK_TIMEOUT_S: i64 = 5
+
+@derive(std.Json)
+struct Health { status: str }
+
+@derive(Copy, sql.Row)
+priv struct Ping { ok: i32 }
+
+/// Answers every route that needs the database.
+fn answer(route_id: u32) -> http.Response needs { sql.Db, std.Log } {
+    match route_id {
+        READY => match (try sql.query_one<Ping>("SELECT 1 AS ok", [])) {
+            .Ok(_) => http.Response.json(200, Health { status: "ready" }),
+            .Err(_) => {
+                std.Log.warn("database is not reachable")
+                http.Response.status_problem(503)
+            },
+        },
+        _ => http.Response.status_problem(404),
+    }
+}
+
+layer WorkerHandler.Api(db: sql.pg.Pool): http.WorkerHandler
+    needs { std.Log, std.tasks.Tasks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, crypto.Crypto, tls.Tls }
+{
+    fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        http.Outcome.Reply(try {
+            with_timeout(std.time.seconds(WORK_TIMEOUT_S)) {
+                provide { sql.pg.Pooled(db) } { answer(meta.route_id) }
+            }
+        } catch {
+            std.tasks.Timeout { .. } => {
+                std.Log.warn("request timed out", [.Str("route", route_name(meta.route_id))])
+                http.Response.status_problem(504)
+            },
+        })
+    }
+}
