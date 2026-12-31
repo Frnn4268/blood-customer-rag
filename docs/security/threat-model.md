@@ -40,18 +40,22 @@ Documents and model output are untrusted even though they arrive from inside the
 |---|---|---|---|---|
 | T1 | Forged identity (S) | Signature check at Envoy; client identity headers removed | Planned, phase 1 | - |
 | T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Planned, phase 1 | - |
-| T3 | Reading another customer's data (I) | Identity from the token; row-level security | Planned, phase 1 | - |
+| T3 | Reading another customer's data (I) | Identity from the token; row-level security | Row-level security active; token planned, phase 1 | `Database` job |
 | T4 | Privilege escalation through roles (E) | Deny by default; full permission matrix | Planned, phase 1 | - |
 | T5 | Prompt injection by users or documents (T, E) | Separation of powers between agents | Planned, phase 3 | - |
 | T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Planned, phases 2-3 | - |
 | T7 | Data leaving through model output (I) | Output checks; no remote content; masked logs | Planned, phase 3 | - |
 | T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Planned, phases 1-3 | - |
-| T9 | Denied or altered actions (R) | Append-only audit log | Planned, phase 1 | - |
+| T9 | Denied or altered actions (R) | Append-only audit log | Log active; nothing writes to it yet | `Database` job |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
 
 ## Accepted risks
 
+- **PostgreSQL trusts the service to say who is asking.** A fully compromised service could claim to
+  be any customer. Services verify the token themselves, and a model never chooses these values.
+- **The audit log can be altered by a PostgreSQL superuser.** No service has that login. A copy
+  outside the database is planned for phase 4.
 - **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet
   access or model credentials.
 - **Unaudited password authentication** between Blood and its local PgBouncer.
