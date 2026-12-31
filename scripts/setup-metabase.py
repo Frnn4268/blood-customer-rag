@@ -60,6 +60,8 @@ def prepare(metabase: Metabase, credentials: Path) -> str:
             "password": (credentials / "db_reports_password").read_text().strip(),
             "ssl": True, "ssl-mode": "verify-full",
             "ssl-root-cert-options": "local", "ssl-root-cert-path": "/run/secrets/db.crt",
+            # The views have numbers only for the roles that may see them.
+            "advanced-options": True, "additional-options": "options=-c%20app.role=analyst",
             "schema-filters-type": "inclusion", "schema-filters-patterns": "reporting",
         },
     })["id"]  # fmt: skip
