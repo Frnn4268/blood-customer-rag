@@ -47,7 +47,7 @@ def ask() -> Callable[..., tuple[Outcome, FakeClaude]]:
         jury: str = "always", **changes: list,
     ) -> tuple[Outcome, FakeClaude]:  # fmt: skip
         fake = FakeClaude(replies(**changes))
-        team = Team(fake.client(budget), search or FakeSearch(), lambda: nullcontext(None), jury=jury)
+        team = Team(fake.client(budget), search or FakeSearch(), None, lambda: nullcontext(None), jury=jury)
         return team.answer(Question(question, 1)), fake
 
     return run
@@ -85,8 +85,8 @@ class Queue:
         with self.database.session("agents", subject="u1", role="customer") as connection:
             return connection.execute(f"SELECT {columns} FROM chat.questions WHERE id = %s", (question,)).fetchone()
 
-    def worker(self, fake: FakeClaude, **options: object) -> Worker:
-        return Worker(self.connect, fake.sdk(), FakeSearch(), **options)
+    def worker(self, fake: FakeClaude, products: object = None, **options: object) -> Worker:
+        return Worker(self.connect, fake.sdk(), FakeSearch(), products, **options)
 
 
 @pytest.fixture

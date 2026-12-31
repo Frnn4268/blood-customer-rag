@@ -111,8 +111,10 @@ def test_the_agents_can_only_reach_anthropic(edge: Edge, request_line: str, host
     assert answer.strip() == "403"
 
 
-@pytest.mark.parametrize("address", ["db:5432", "1.1.1.1:443", "gateway:8443", "api:8080", "identity:8080"])
-def test_the_agents_reach_only_the_database_directly(edge: Edge, address: str):
+@pytest.mark.parametrize(
+    "address", ["db:5432", "graph:6379", "1.1.1.1:443", "gateway:8443", "api:8080", "identity:8080"]
+)
+def test_the_agents_reach_only_the_databases_directly(edge: Edge, address: str):
     host, port = address.split(":")
     script = f"""
 import socket
@@ -123,4 +125,4 @@ except OSError:
     print("refused")
 """
     reached = edge.compose("exec", "-T", "agents", "/usr/bin/python3", "-c", script).strip()
-    assert reached == ("connected" if host == "db" else "refused")
+    assert reached == ("connected" if host in {"db", "graph"} else "refused")

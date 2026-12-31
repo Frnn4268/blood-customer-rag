@@ -18,6 +18,8 @@ flowchart TD
   R -->|not about the shop| X[Abstain]
   R -->|orders or both| O[Read the caller's orders]
   R -->|policy| S[Search the policies]
+  R -->|what to buy| P[Read the product graph]
+  P --> W
   O -->|both| S
   O -->|orders| W
   S --> G{Grader - Haiku 5.5: enough?}
@@ -33,7 +35,7 @@ flowchart TD
 ```
 
 - **The router is also the planner.** It picks the sources and writes up to three searches. A separate
-  planner would add a call to every question, and there are only two sources to plan for.
+  planner would add a call to every question, and there are only three sources to plan for.
 - **Checks come before judges.** Code verifies that each citation points to evidence we supplied, and refuses
   links, HTML, images and email addresses, which are ways to send data out.
 - **All judges must agree.** With a majority, two judges could outvote the only one that saw the problem.

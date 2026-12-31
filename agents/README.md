@@ -6,7 +6,8 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 |---|---|
 | `knowledge` | Inspects a Markdown document and splits it into sections |
 | `retail` | Turns the sales dataset into customers, products and orders |
-| `ingest` | Loads both: `make data` |
+| `graph` | Finds products that the same customers buy, in FalkorDB |
+| `ingest` | Loads all of it: `make data` |
 | `models` | Runs the embedding model locally |
 | `search` | Finds the sections that can answer a question, among those the caller may read |
 | `worker` | Takes questions from PostgreSQL and stores the answers. It opens no port |
@@ -22,7 +23,7 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 
 - Agents have no tools. They return data, and this code decides what to read. See
   [ADR 0007](../docs/adr/0007-agents-without-tools.md).
-- The agent service reaches the database and, through a proxy, Anthropic. Nothing else. See
+- The agent service reaches both databases and, through a proxy, Anthropic. Nothing else. See
   [ADR 0008](../docs/adr/0008-questions-wait-in-postgresql.md).
 - Logs never hold the text of a question or an answer. LangSmith and ONNX Runtime's reports are turned off.
 - Nothing here imitates Claude. The stand-in for tests is in `tests/agents`.
@@ -40,3 +41,4 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 | `PARALLEL_QUESTIONS` | `2` | Questions answered at the same time |
 | `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASSWORD_FILE` | required | Database connection |
 | `DB_CA_FILE` | system | Certificate that the database must present |
+| `GRAPH_HOST`, `GRAPH_USER`, `GRAPH_PASSWORD_FILE`, `GRAPH_CA_FILE` | required | FalkorDB connection |

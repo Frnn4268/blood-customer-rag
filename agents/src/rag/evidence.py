@@ -55,6 +55,18 @@ def recent_orders(cursor: psycopg.Cursor, customer: int) -> list[Evidence]:
     return [Evidence(f"orders:{customer}", f"The {len(lines)} newest orders", lines, private=True)] if lines else []
 
 
+def bought_products(cursor: psycopg.Cursor, customer: int) -> tuple[list[str], list[str]]:
+    """Product codes of the newest order, and of every order."""
+    cursor.execute(
+        "SELECT i.product_code, o.id = first_value(o.id) OVER (ORDER BY o.placed_at DESC, o.id DESC)"
+        " FROM app.orders AS o JOIN app.order_items AS i ON i.order_id = o.id"
+        " WHERE o.customer_id = %s AND NOT o.cancelled",
+        (customer,),
+    )
+    rows = cursor.fetchall()
+    return sorted({code for code, newest in rows if newest}), sorted({code for code, _ in rows})
+
+
 def open_orders(cursor: psycopg.Cursor, customer: int, orders: list[str]) -> list[str]:
     """The orders in the list that belong to this customer and are not cancelled."""
     cursor.execute(

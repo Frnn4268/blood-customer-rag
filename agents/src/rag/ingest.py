@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 
-from rag import knowledge, retail
+from rag import graph, knowledge, retail
 from rag.database import connect
 from rag.models import EMBEDDING_MODEL, Embedder, as_vector
 
@@ -38,7 +38,7 @@ def store_bundled(connection: psycopg.Connection, embedder: Embedder, documents:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("steps", nargs="+", choices=["knowledge", "retail"])
+    parser.add_argument("steps", nargs="+", choices=["knowledge", "retail", "graph"])
     steps = parser.parse_args().steps
     assets = Path(os.environ.get("ASSETS_DIR", "/assets"))
     with connect() as connection:
@@ -49,6 +49,9 @@ def main() -> None:
                 documents = [knowledge.parse(file.stem, file.read_bytes()) for file in files]
                 store_bundled(connection, Embedder(assets / "models" / "embedder"), documents)
                 summary = f"{len(documents)} documents, {sum(len(d.chunks) for d in documents)} chunks"
+            elif step == "graph":
+                products, found = graph.load(connection, graph.connect())
+                summary = f"{products} products, {found} pairs bought by the same customers"
             else:
                 shop = retail.build(retail.read(assets / "retail" / "online_retail_ii.zip"))
                 retail.store(connection, shop)

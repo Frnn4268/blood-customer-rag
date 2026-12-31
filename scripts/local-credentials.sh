@@ -10,7 +10,7 @@ chmod 700 "$folder"
 cd "$folder"
 umask 022
 
-for name in postgres_admin db_migrator db_api db_agents db_ingest keycloak_admin; do
+for name in postgres_admin db_migrator db_api db_agents db_ingest graph_agents graph_ingest keycloak_admin; do
   [ -s "${name}_password" ] || openssl rand -hex 24 > "${name}_password"
 done
 # Compose needs a file to mount when the owner has not added a key.
@@ -25,3 +25,4 @@ certificate() {
 }
 certificate gateway "DNS:localhost,IP:127.0.0.1"
 certificate db "DNS:db"
+certificate graph "DNS:graph,DNS:localhost"

@@ -51,7 +51,7 @@ flowchart LR
 | OPA | One permission policy, asked by Envoy | One source of truth, testable on its own |
 | Egress proxy | The agents' only way out, to Anthropic alone | A hijacked agent service cannot send data elsewhere |
 | PostgreSQL | Documents, vectors, customers, orders, waiting questions, usage ledger, audit | One durable store with row-level security |
-| FalkorDB | Customer-product graph and conversation memory with validity dates | RDS does not list Apache AGE |
+| FalkorDB | Which products are bought by the same customers, without customer data | RDS does not list Apache AGE |
 | Valkey | Rate limits shared by several gateways | Envoy's global rate limit needs a Redis-compatible store |
 
 Blood talks to PostgreSQL through a local PgBouncer that handles TLS to the database. Blood and the agents
@@ -60,7 +60,8 @@ share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
 ### Decisions that differ from earlier ideas
 
 - **No Graphiti.** It needs an LLM to extract every fact, so it could not be tested here. The
-  graph is built from structured purchase data; conversation memory sits behind a port.
+  graph is built from purchase data and holds no customers: see
+  [ADR 0010](adr/0010-product-graph-without-customers.md).
 - **No semantic cache by default.** Published attacks poison similarity-based caches and leak
   answers across users.
 - **No code obfuscation.** See section 6.
