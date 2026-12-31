@@ -83,6 +83,22 @@ static_resources:
                             envoy.filters.http.ext_authz:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               disabled: true
+                        - match: { path: /docs }
+                          redirect: { path_redirect: /docs/ }
+                        - match: { prefix: /docs/ }
+                          route: { cluster: docs, timeout: 5s }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                          response_headers_to_add:
+                            - header:
+                                key: content-security-policy
+                                value: >-
+                                  default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
+                                  img-src 'self' data:; connect-src 'self' http://localhost:8180;
+                                  base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
                         - match: { prefix: / }
                           route: { cluster: api, timeout: 10s }
                 http_filters:
@@ -139,6 +155,7 @@ static_resources:
                             async_fetch: { fast_listener: true }
                       rules:
                         - match: { path: /health/live }
+                        - match: { path_separated_prefix: /docs }
                         - match: { prefix: / }
                           requires: { provider_name: keycloak }
                   - name: limit-each-user
@@ -177,6 +194,12 @@ static_resources:
       load_assignment:
         cluster_name: api
         endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: api, port_value: 8080 } } } }] }]
+    - name: docs
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: docs
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: docs, port_value: 8080 } } } }] }]
     - name: identity
       type: STRICT_DNS
       connect_timeout: 1s

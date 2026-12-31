@@ -38,7 +38,6 @@ fn Settings.load() -> Settings needs { std.sys.Env, std.sys.Fs } fails { Setting
             password,
             database: required("DB_NAME")?,
             application_name: "api",
-            options: "-c timezone=UTC -c statement_timeout=3000 -c idle_in_transaction_session_timeout=5000",
             sslmode: .Disable,
             connect_timeout_ms: 2_000,
         },

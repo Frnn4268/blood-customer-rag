@@ -14,9 +14,12 @@ for name in postgres_admin db_migrator db_api db_agents db_ingest keycloak_admin
   [ -s "${name}_password" ] || openssl rand -hex 24 > "${name}_password"
 done
 
-if [ ! -s gateway.crt ]; then
+certificate() {
+  [ -s "$1.crt" ] && return
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
-    -keyout gateway.key -out gateway.crt -subj "/CN=localhost" \
-    -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" -addext "basicConstraints=critical,CA:FALSE" 2> /dev/null
-  chmod 644 gateway.key
-fi
+    -keyout "$1.key" -out "$1.crt" -subj "/CN=$1" \
+    -addext "subjectAltName=$2" -addext "basicConstraints=critical,CA:FALSE" 2> /dev/null
+  chmod 644 "$1.key"
+}
+certificate gateway "DNS:localhost,IP:127.0.0.1"
+certificate db "DNS:db"

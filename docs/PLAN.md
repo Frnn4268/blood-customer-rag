@@ -278,7 +278,8 @@ Each phase ends with its tests passing and its documentation written.
 
 - The Claude integration stays unverified against the real API until a key is available.
 - 8 GB of RAM: Docker has 5 GB, so profiles run in turns and Kubernetes tests use a reduced set.
-- To verify in phase 1: Keycloak memory, PgBouncer with Blood's driver, Valkey with Envoy limits.
+- Verified in phase 1: Keycloak uses about 540 MB, and Blood's driver works through PgBouncer.
+- To verify in phase 6: Valkey with Envoy limits.
 - To verify in phase 6: Flux verification of signatures made with the current Cosign version.
 
 ## 13. Gaps found in the scope review

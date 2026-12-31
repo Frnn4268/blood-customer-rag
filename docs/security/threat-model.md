@@ -58,7 +58,8 @@ Documents and model output are untrusted even though they arrive from inside the
   outside the database is planned for phase 4.
 - **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet
   access or model credentials.
-- **Unaudited password authentication** between Blood and its local PgBouncer.
+- **Unaudited password authentication** between Blood and its local PgBouncer. That network is not
+  encrypted. From PgBouncer to PostgreSQL, TLS with a verified certificate is required.
 - **The API trusts identity headers from its network.** It cannot check a signature itself, because
   Blood's cryptography is unaudited. Only the gateway shares that network.
 - **Rate limits count per gateway.** Two gateways allow twice as much. Phase 6 needs a shared count.

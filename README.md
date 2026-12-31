@@ -39,7 +39,7 @@ curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
   https://localhost:8443/v1/reports/sales-by-country
 ```
 
-The answer is an empty list, because loading the data arrives in phase 2. `make down` stops everything.
+The API documentation is at <https://localhost:8443/docs/>. The answer above is an empty list, because loading the data arrives in phase 2. `make down` stops everything.
 `make up` creates its own passwords and certificate in `.local/`. They are not secrets worth
 protecting, and Git ignores them.
 
