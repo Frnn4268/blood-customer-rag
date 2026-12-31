@@ -55,6 +55,15 @@ def recent_orders(cursor: psycopg.Cursor, customer: int) -> list[Evidence]:
     return [Evidence(f"orders:{customer}", f"The {len(lines)} newest orders", lines, private=True)] if lines else []
 
 
+def open_orders(cursor: psycopg.Cursor, customer: int, orders: list[str]) -> list[str]:
+    """The orders in the list that belong to this customer and are not cancelled."""
+    cursor.execute(
+        "SELECT id FROM app.orders WHERE customer_id = %s AND NOT cancelled AND id = ANY(%s) ORDER BY id LIMIT %s",
+        (customer, orders, MAX_ORDERS),
+    )
+    return [order for (order,) in cursor.fetchall()]
+
+
 def order_details(cursor: psycopg.Cursor, customer: int, orders: list[str]) -> list[Evidence]:
     """Orders of other customers come back empty, exactly like orders that do not exist.
 
