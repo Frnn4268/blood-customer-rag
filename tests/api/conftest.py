@@ -31,6 +31,12 @@ class Stack:
         identity = {"x-auth-role": role, "x-auth-subject": subject, "x-auth-customer-id": str(customer_id)}
         return httpx.get(self.url + path, headers={k: v for k, v in identity.items() if v} | headers, timeout=10)
 
+    def ask(self, customer: int, body: object, role: str = "", subject: str = "", customer_id: object = ""):
+        identity = {"x-auth-role": role, "x-auth-subject": subject, "x-auth-customer-id": str(customer_id)}
+        raw = {"content": body} if isinstance(body, bytes) else {"json": body}
+        url = f"{self.url}/v1/customers/{customer}/questions"
+        return httpx.post(url, headers={k: v for k, v in identity.items() if v}, timeout=10, **raw)
+
     def logs(self) -> str:
         result = subprocess.run(["docker", "logs", self.api], capture_output=True, text=True, timeout=30)
         return result.stderr

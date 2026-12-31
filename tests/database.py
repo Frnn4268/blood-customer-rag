@@ -44,6 +44,10 @@ class Database:
             yield connection
             connection.rollback()
 
+    def admin(self, statement: str) -> None:
+        """Runs as the PostgreSQL administrator, which row policies do not limit. Only to prepare and clean up."""
+        docker("exec", self.name, "psql", "-U", "postgres", "-d", "app", "-v", "ON_ERROR_STOP=1", "-qc", statement)
+
     def migrate(self, command: str) -> None:
         docker(
             "run", "--rm", "--network", f"container:{self.name}", "-v", f"{MIGRATIONS}:/db/migrations:ro",

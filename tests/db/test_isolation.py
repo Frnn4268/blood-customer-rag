@@ -2,7 +2,7 @@
 
 import psycopg
 import pytest
-from database import MIGRATIONS, Database
+from database import MIGRATIONS, Database, load_seed
 from psycopg.errors import CheckViolation, InsufficientPrivilege
 
 TABLES = ("customers", "orders", "order_items")
@@ -172,9 +172,10 @@ def test_audit_log_is_append_only_even_for_its_owner(database: Database, login: 
 
 
 def test_migrations_can_be_undone_and_repeated(database: Database):
-    """Runs last because it empties the database."""
     for _ in MIGRATIONS.glob("*.sql"):
         database.migrate("down")
     database.migrate("up")
     with database.session("api", role="customer", customer_id=1) as connection:
         assert visible(connection, "customers") == set()
+    # Later tests need the sample data again.
+    load_seed(database)

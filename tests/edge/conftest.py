@@ -25,6 +25,8 @@ class Edge:
         self.environment = os.environ | {
             "CREDENTIALS_DIR": str(credentials), "GATEWAY_PORT": "0", "IDENTITY_PORT": "0",
             "COMPOSE_PROJECT_NAME": self.project,
+            # Never the owner's key: these tests must not cost money.
+            "ANTHROPIC_API_KEY_FILE": "",
         }  # fmt: skip
 
     def compose(self, *args: str, stdin: str | None = None) -> str:
