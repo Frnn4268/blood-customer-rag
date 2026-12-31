@@ -18,7 +18,7 @@ on LangGraph, and answers come from Claude.
 
 | Phase | Status |
 |---|---|
-| 0. Repository, tooling and CI | In progress |
+| 0. Repository, tooling and CI | Done |
 | 1. API, database, identity and permissions | Planned |
 | 2. Data, ingestion and retrieval | Planned |
 | 3. Agents, jury, graph and human approval | Planned |
@@ -28,4 +28,5 @@ on LangGraph, and answers come from Claude.
 | 7. Terraform and release pipeline | Planned |
 | 8. Documentation review | Planned |
 
-Architecture, security model and test strategy: [docs/PLAN.md](docs/PLAN.md).
+Read next: [plan](docs/PLAN.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
+[contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).

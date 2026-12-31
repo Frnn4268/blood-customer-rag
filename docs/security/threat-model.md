@@ -1,0 +1,59 @@
+# Threat model
+
+Baseline written before implementation. A control is **planned** until a test proves it, and the last
+column names that test.
+
+## What we protect
+
+Customer records and orders, conversations, the document base, credentials, the audit log, and the
+budget spent on model calls.
+
+## Trust boundaries
+
+```mermaid
+flowchart LR
+  subgraph Internet
+    U[User]
+  end
+  subgraph Edge
+    E[Envoy]
+  end
+  subgraph P["Private network"]
+    B[Blood API]
+    A[Agent service]
+    D[(Data stores)]
+  end
+  C[Claude API]
+  U -->|1 untrusted request| E
+  E -->|2 verified identity| B
+  B -->|3 question + user token| A
+  A -->|4 scoped queries| D
+  A -->|5 masked content| C
+  C -->|6 untrusted output| A
+```
+
+Documents and model output are untrusted even though they arrive from inside the network.
+
+## Threats
+
+| ID | Threat (STRIDE) | Control | Status | Proof |
+|---|---|---|---|---|
+| T1 | Forged identity (S) | Signature check at Envoy; client identity headers removed | Planned, phase 1 | - |
+| T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Planned, phase 1 | - |
+| T3 | Reading another customer's data (I) | Identity from the token; row-level security | Planned, phase 1 | - |
+| T4 | Privilege escalation through roles (E) | Deny by default; full permission matrix | Planned, phase 1 | - |
+| T5 | Prompt injection by users or documents (T, E) | Separation of powers between agents | Planned, phase 3 | - |
+| T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Planned, phases 2-3 | - |
+| T7 | Data leaving through model output (I) | Output checks; no remote content; masked logs | Planned, phase 3 | - |
+| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Planned, phases 1-3 | - |
+| T9 | Denied or altered actions (R) | Append-only audit log | Planned, phase 1 | - |
+| T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
+| T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
+
+## Accepted risks
+
+- **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet
+  access or model credentials.
+- **Unaudited password authentication** between Blood and its local PgBouncer.
+- **Prompt injection will sometimes succeed.** We rely on limiting its consequences.
+- **One maintainer.** Reviews are not independent. An external review is required before production.
