@@ -154,13 +154,38 @@ services:
       DB_CA_FILE: /run/secrets/db.crt
       ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
       HTTPS_PROXY: http://egress:3128
+      GRAPH_HOST: graph
+      GRAPH_USER: agents
+      GRAPH_PASSWORD_FILE: /run/secrets/graph_agents_password
+      GRAPH_CA_FILE: /run/secrets/graph.crt
       DAILY_BUDGET_USD: "${DAILY_BUDGET_USD:-5}"
-    secrets: [db_agents_password, db.crt, anthropic_api_key]
+    secrets: [db_agents_password, db.crt, graph_agents_password, graph.crt, anthropic_api_key]
     networks: [data, outbound]
     mem_limit: 1g
     depends_on:
       migrate: { condition: service_completed_successfully }
       egress: { condition: service_started }
+      graph: { condition: service_healthy }
+
+  # Which products are bought by the same customers. It holds no customer data.
+  graph:
+    <<: *hardened
+    image: falkordb/falkordb:6.4.0@sha256:581f33b16b77e4eaf07ad5c862c470d02bd53113b06aad9b8030620e730d8977
+    user: "999:999"
+    entrypoint: [/bin/sh, /graph.sh]
+    volumes:
+      - ./deploy/compose/graph.sh:/graph.sh:ro
+      - graph-data:/var/lib/falkordb/data
+    tmpfs: ["/tmp:mode=1777"]
+    secrets: [graph_agents_password, graph_ingest_password, graph.crt, graph.key]
+    networks: [data]
+    mem_limit: 512m
+    healthcheck:
+      # Without a password the answer is NOAUTH, which proves that the server is up.
+      test: [CMD-SHELL, "valkey-cli --tls --cacert /run/secrets/graph.crt --sni graph ping | grep -q NOAUTH"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
 
   # The agents' only way out. It lets encrypted connections to Anthropic through and nothing else.
   egress:
@@ -181,17 +206,22 @@ services:
       additional_contexts: { policies: ./data/policies }
     profiles: [data]
     restart: "no"
-    command: [knowledge, retail]
+    command: [knowledge, retail, graph]
     environment:
       DB_HOST: db
       DB_USER: ingest
       DB_NAME: app
       DB_PASSWORD_FILE: /run/secrets/db_ingest_password
       DB_CA_FILE: /run/secrets/db.crt
-    secrets: [db_ingest_password, db.crt]
+      GRAPH_HOST: graph
+      GRAPH_USER: ingest
+      GRAPH_PASSWORD_FILE: /run/secrets/graph_ingest_password
+      GRAPH_CA_FILE: /run/secrets/graph.crt
+    secrets: [db_ingest_password, db.crt, graph_ingest_password, graph.crt]
     networks: [data]
     mem_limit: 2g
     depends_on:
+      graph: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
 
   db:
@@ -245,6 +275,7 @@ networks:
 
 volumes:
   db-data:
+  graph-data:
 
 secrets:
   gateway.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.crt" }
@@ -256,6 +287,10 @@ secrets:
   db_api_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_api_password" }
   db_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_agents_password" }
   db_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_ingest_password" }
+  graph.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph.crt" }
+  graph.key: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph.key" }
+  graph_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph_agents_password" }
+  graph_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph_ingest_password" }
   # Yours, if it exists. Otherwise an empty file, and questions are refused.
   anthropic_api_key: { file: "${ANTHROPIC_API_KEY_FILE:-${CREDENTIALS_DIR:-.local/credentials}/no_anthropic_api_key}" }
   keycloak_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/keycloak_admin_password" }
