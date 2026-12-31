@@ -1,0 +1,37 @@
+{"question": "Is there a smallest amount I have to spend?", "section": "orders#minimum-order"}
+{"question": "One thing in my basket sold out after I paid, now what?", "section": "orders#items-out-of-stock"}
+{"question": "Will I be charged if I call off an engraved gift you already started on?", "section": "orders#cancellation-fee"}
+{"question": "Do you ship to Japan?", "section": "delivery#countries-we-deliver-to"}
+{"question": "My package is four days overdue", "section": "delivery#late-or-missing-parcel"}
+{"question": "Nobody was home when the courier came", "section": "delivery#missed-delivery"}
+{"question": "Can I pick my things up from your shop?", "section": "delivery#delivery-options-and-prices"}
+{"question": "If I pay for the fast service at 3 in the afternoon, does it come tomorrow?", "section": "delivery#delivery-times"}
+{"question": "Can you send it to a PO box?", "section": "addresses#add-a-delivery-address"}
+{"question": "I moved house last week and need to fix what is on file", "section": "addresses#correct-a-saved-address"}
+{"question": "How many days do I have to send something back?", "section": "refunds#refund-policy"}
+{"question": "Can I return earrings?", "section": "refunds#items-that-cannot-be-returned"}
+{"question": "My vase arrived in pieces", "section": "refunds#damaged-or-faulty-items"}
+{"question": "The card I paid with has expired, where does my money go?", "section": "refunds#how-a-refund-is-paid"}
+{"question": "How much does it cost to post a return?", "section": "refunds#return-an-item"}
+{"question": "Do you take Amex?", "section": "payments#payment-methods"}
+{"question": "Can I pay with bitcoin?", "section": "payments#payment-methods"}
+{"question": "When exactly does the money leave my account?", "section": "payments#when-we-take-payment"}
+{"question": "Are your prices with tax included?", "section": "payments#currency-and-vat"}
+{"question": "I need my company VAT number on the bill", "section": "invoices#correct-an-invoice"}
+{"question": "How long is the confirmation link good for when I sign up?", "section": "accounts#create-an-account"}
+{"question": "I typed the wrong password too often and now I am locked out", "section": "accounts#reset-a-password"}
+{"question": "Are you open on Sundays?", "section": "contact#contact-customer-service"}
+{"question": "I am not happy with how my complaint was resolved", "section": "contact#if-you-disagree-with-our-answer"}
+{"question": "Do I get something for writing five stars?", "section": "reviews#review-rules"}
+{"question": "Can I take down what I wrote about a product?", "section": "reviews#edit-or-remove-a-review"}
+{"question": "Please stop sending me weekly emails", "section": "newsletter#cancel-the-newsletter"}
+{"question": "Do you sell my personal information?", "section": "privacy#data-we-keep"}
+{"question": "How long are chat conversations stored?", "section": "privacy#how-long-we-keep-data"}
+{"question": "I want a file with everything you know about me", "section": "privacy#get-a-copy-of-your-data"}
+{"question": "What discount does a business get on a £1,200 order?", "section": "trade#trade-discounts"}
+{"question": "Can my shop pay next month instead of now?", "section": "trade#pay-on-credit"}
+{"question": "Can I use two promo codes together?", "section": "offers#use-an-offer-code"}
+{"question": "When does a gift voucher run out?", "section": "offers#gift-cards"}
+{"question": "My lamp stopped working after 18 months", "section": "products#product-guarantee"}
+{"question": "How far should a candle be from the curtains?", "section": "products#candle-safety"}
+{"question": "Can I hang the fairy lights in the garden?", "section": "products#lights-and-batteries"}

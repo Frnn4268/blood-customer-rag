@@ -140,6 +140,29 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Loads the policies and the sales dataset: `make data`.
+  ingest:
+    <<: *hardened
+    image: blood-customer-rag/ingest
+    build:
+      context: agents
+      target: ingest
+      additional_contexts: { policies: ./data/policies }
+    profiles: [data]
+    restart: "no"
+    command: [knowledge, retail]
+    environment:
+      DB_HOST: db
+      DB_USER: ingest
+      DB_NAME: app
+      DB_PASSWORD_FILE: /run/secrets/db_ingest_password
+      DB_CA_FILE: /run/secrets/db.crt
+    secrets: [db_ingest_password, db.crt]
+    networks: [data]
+    mem_limit: 2g
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   db:
     <<: *hardened
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061

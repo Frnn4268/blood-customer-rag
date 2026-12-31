@@ -90,7 +90,8 @@ flowchart TD
 - **Patterns:** routing, planner-workers, parallel retrieval, corrective retrieval,
   evaluator-optimizer, jury, human approval.
 - **Loop limits:** iterations, tokens, cost, wall time, and stop when a round adds no evidence.
-- **Retrieval:** contextual chunks, vector plus full-text search, rank fusion, reranking.
+- **Retrieval:** one vector per section, built from its title and text. Word search, rank fusion and a
+  reranker were measured and left out: see [ADR 0006](adr/0006-search-by-meaning.md).
 - **Jury:** faithfulness, usefulness and safety judges. Research shows judges share mistakes, so
   the evaluation suite compares the jury with one judge, and configuration keeps the winner.
 - **Hallucinations:** abstain without evidence, verify that each citation exists, flag
@@ -229,9 +230,9 @@ key, shows an estimated cost first, and is the final gate before production.
 ## 9. Data
 
 - **Online Retail II (UCI), CC BY 4.0:** customers, products and purchases.
-- **Bitext customer support, CDLA-Sharing-1.0:** 26,872 English question-answer pairs. Near-duplicate
-  template answers are removed; intent labels provide retrieval ground truth.
-- **Synthetic policies:** written for a fictional store and labeled as synthetic.
+- **Bitext customer support, CDLA-Sharing-1.0:** 24,635 different English questions, used only to
+  measure search. Its answers are templates with blanks, so they are not indexed.
+- **Synthetic policies:** written for a fictional store, in `data/policies`.
 - Downloads are scripted and checksum-verified. Data is not committed.
 
 ## 10. Repository layout
@@ -240,10 +241,10 @@ key, shows an estimated cost first, and is the final gate before production.
 .claude/            project rules, skills, review agents, hooks
 .github/workflows/  CI, security, release, disabled deployment
 api/                Blood API
-agents/             Python agent service (domain, ports, adapters)
+agents/             Python package: ingestion, search and agents
 policies/           OPA and Kyverno policies
 db/                 migrations, roles, row security
-data/               download and ingestion scripts
+data/               policies, evaluation questions and dataset licenses
 deploy/             compose, helm, flux
 infra/              Terraform modules and environments
 observability/      collector, dashboards, alerts
@@ -291,7 +292,7 @@ Each phase ends with its tests passing and its documentation written.
 | Spike first: Blood HTTP server under concurrency, in a container, exporting telemetry | 1 |
 | Exit plan: the OpenAPI contract and its tests let another language replace the Blood API | 1 |
 | Personal data lifecycle: classification, masking before Claude, retention, deletion in every store | 1-3 |
-| Safe ingestion: file type and size checks, malware scan, quarantine | 2 |
+| Safe ingestion: UTF-8 Markdown only, size and hidden-character checks, quarantine | 2 |
 | User feedback, plus versioned prompts and models with rollback | 3 |
 | Drift monitoring for quality, abstention and cost | 4 |
 | Restore tests, recovery objectives and a disaster recovery runbook | 6-7 |

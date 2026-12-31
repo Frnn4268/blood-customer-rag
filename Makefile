@@ -15,18 +15,27 @@ lint: ## Run every static check on every file
 .PHONY: build
 build: ## Build the container images
 	docker build -t blood-customer-rag/api api
+	docker compose build ingest
 
 .PHONY: up
 up: ## Start the local environment at https://localhost:8443
 	scripts/local-credentials.sh
 	docker compose up -d --build --wait
 
+.PHONY: data
+data: ## Load the policies and the sales dataset into the local environment
+	docker compose run --rm --build ingest
+
+.PHONY: assets
+assets: ## Copy the models and test questions out of the image definition
+	docker build --target test-assets --output type=local,dest=.local/assets agents
+
 .PHONY: down
 down: ## Stop the local environment and keep its data
 	docker compose down
 
 .PHONY: test
-test: test-guard test-policy test-db test-api test-edge ## Run every test
+test: test-guard test-policy test-db test-knowledge test-api test-edge ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -41,13 +50,19 @@ test-policy: ## Test the permission policy
 test-db: ## Test the migrations and the isolation between customers
 	cd tests && uv run --locked pytest db
 
+.PHONY: test-knowledge
+test-knowledge: assets ## Test documents, data loading and search quality
+	cd tests && uv run --locked pytest knowledge
+
 .PHONY: test-api
-test-api: build ## Check the Blood code, then test the API image
+test-api: ## Check the Blood code, then test the API image
 	docker build --target check api
+	docker build -t blood-customer-rag/api api
 	cd tests && uv run --locked pytest api
 
 .PHONY: test-edge
-test-edge: build ## Test permissions and attacks through the whole environment
+test-edge: ## Test permissions and attacks through the whole environment
+	docker build -t blood-customer-rag/api api
 	cd tests && uv run --locked pytest edge
 
 .PHONY: secrets
