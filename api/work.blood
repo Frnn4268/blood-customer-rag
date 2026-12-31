@@ -10,27 +10,79 @@ struct Health { status: str }
 @derive(Copy, sql.Row)
 priv struct Ping { ok: i32 }
 
+@derive(http.Query)
+struct OrdersQuery { limit: Option<i64>, after: Option<str> }
+
+@derive(Copy, http.Query)
+struct AuditQuery { limit: Option<i64>, before: Option<i64> }
+
+priv fn page_size(limit: Option<i64>) -> i64 fails { std.Malformed } {
+    let size = limit ?? 20
+    if size < 1 || size > 100 { fail std.Malformed { at: 0 } }
+    size
+}
+
+priv fn id_param(req: http.Request) -> i64 fails { std.Malformed } {
+    let id = std.num.parse_i64(req.param(0) ?? "") ?? 0
+    if id <= 0 { fail std.Malformed { at: 0 } }
+    id
+}
+
+priv fn found<T: std.Json>(value: Option<T>) -> http.Response {
+    match value {
+        .Some(body) => http.Response.json(200, body),
+        .None => http.Response.status_problem(404),
+    }
+}
+
 /// Answers every route that needs the database.
-fn answer(route_id: u32) -> http.Response needs { sql.Db, std.Log } {
-    match route_id {
-        READY => match (try sql.query_one<Ping>("SELECT 1 AS ok", [])) {
+fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) -> http.Response needs { sql.Db, std.Log } {
+    if route_id == READY {
+        return match (try sql.query_one<Ping>("SELECT 1 AS ok", [])) {
             .Ok(_) => http.Response.json(200, Health { status: "ready" }),
             .Err(_) => {
                 std.Log.warn("database is not reachable")
                 http.Response.status_problem(503)
             },
+        }
+    }
+    let .Some(who) = Identity.from_request(req, trace) else { return http.Response.status_problem(401) }
+    try {
+        let query = std.bytes.to_str(req.query())?
+        match route_id {
+            CUSTOMER => found(find_customer(who, id_param(req)?)?),
+            CUSTOMER_ORDERS => {
+                let page = http.parse_query<OrdersQuery>(query)?
+                match list_orders(who, id_param(req)?, page.after, page_size(page.limit)?)? {
+                    .Some(items) => http.Response.json(200, Page<Order> { items }),
+                    .None => http.Response.status_problem(404),
+                }
+            },
+            ORDER => found(find_order(who, req.param(0) ?? "")?),
+            SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
+            AUDIT_EVENTS => {
+                let page = http.parse_query<AuditQuery>(query)?
+                http.Response.json(200, Page<AuditEvent> { items: list_audit_events(who, page.before, page_size(page.limit)?)? })
+            },
+            _ => http.Response.status_problem(404),
+        }
+    } catch {
+        std.Malformed { .. } | http.QueryError.MalformedQuery { .. } | http.QueryError.MissingField { .. } | http.QueryError.DuplicateField { .. } | http.QueryError.InvalidField { .. } => http.Response.status_problem(400),
+        sql.Error.Timeout | sql.Error.Busy | sql.Error.Connection => http.Response.status_problem(503),
+        _ => {
+            std.Log.error("query failed", [.Str("route", route_name(route_id))])
+            http.Response.status_problem(500)
         },
-        _ => http.Response.status_problem(404),
     }
 }
 
 layer WorkerHandler.Api(db: sql.pg.Pool): http.WorkerHandler
     needs { std.Log, std.tasks.Tasks, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, crypto.Crypto, tls.Tls }
 {
-    fn handle(meta: http.RequestMeta, mut _req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         http.Outcome.Reply(try {
             with_timeout(std.time.seconds(WORK_TIMEOUT_S)) {
-                provide { sql.pg.Pooled(db) } { answer(meta.route_id) }
+                provide { sql.pg.Pooled(db) } { answer(meta.route_id, req, meta.trace) }
             }
         } catch {
             std.tasks.Timeout { .. } => {

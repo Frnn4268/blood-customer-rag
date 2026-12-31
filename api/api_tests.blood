@@ -86,10 +86,41 @@ test "the request log never contains the raw path" {
     }
 }
 
-test "readiness follows the database" {
+/// Sends a request through `answer`, with a database that returns whatever was queued.
+priv layer Exchange.Answer: http.Exchange needs { sql.Db, std.Log } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        for (path, id) in DATABASE_ROUTES { b.add(.Get, path, id)? }
+    }
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        http.Outcome.Reply(answer(meta.route_id, req, meta.trace))
+    }
+}
+
+priv fn as_customer(path: str) -> http.TestReq {
+    http.TestReq.get(path).header("x-auth-subject", "u1").header("x-auth-role", "customer").header("x-auth-customer-id", "1")
+}
+
+test "database failures become safe status codes" {
     provide { std.Log.Null, sql.Recorder(.Postgres) } {
-        sql.RecorderCtrl.push_rows_err(sql.Error.Timeout)
-        assert answer(READY).status == 503
-        assert answer(999).status == 404
+        provide { Exchange.Answer } {
+            let server = http.TestServer.new()?
+            sql.RecorderCtrl.push_rows_err(sql.Error.Timeout)
+            assert server.get("/health/ready").status == 503
+            sql.RecorderCtrl.push_rows_err(sql.Error.Connection)
+            assert server.call(as_customer("/v1/customers/1")).status == 503
+            sql.RecorderCtrl.push_rows_err(sql.Error.Internal)
+            assert server.call(as_customer("/v1/customers/1")).status == 500
+        }
+    }
+}
+
+test "a request without identity never reaches the database" {
+    provide { std.Log.Null, sql.Recorder(.Postgres) } {
+        provide { Exchange.Answer } {
+            let server = http.TestServer.new()?
+            assert server.get("/v1/customers/1").status == 401
+            assert server.call(as_customer("/v1/customers/abc")).status == 400
+            assert sql.RecorderCtrl.call_count() == 0
+        }
     }
 }

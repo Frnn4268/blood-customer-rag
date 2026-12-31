@@ -1,11 +1,27 @@
 # API
 
-The public HTTP API, written in Blood 0.0.28. Today it serves only its health endpoints.
+The public HTTP API, written in Blood 0.0.28. [openapi.yaml](openapi.yaml) is its contract, and the
+tests check every answer against it.
 
-| Endpoint | Meaning |
+| Endpoint | Who gets data |
 |---|---|
-| `GET /health/live` | The process is running. Never touches the database. |
-| `GET /health/ready` | The database answers. Returns 503 or 504 when it does not. |
+| `GET /v1/customers/{id}` | The customer, or assigned support |
+| `GET /v1/customers/{id}/orders` | The customer, or assigned support |
+| `GET /v1/orders/{id}` | The customer, or assigned support |
+| `GET /v1/reports/sales-by-country` | Analysts |
+| `GET /v1/audit/events` | Auditors |
+| `GET /health/live` | Anyone. The process is running. |
+| `GET /health/ready` | Anyone. The database answers; 503 or 504 when it does not. |
+
+## How a request is protected
+
+1. Envoy verifies the token and writes the caller's identity into `x-auth-*` headers. **Envoy is not
+   built yet, so for now the API trusts whoever can reach it. Do not expose it.**
+2. The API opens a transaction and tells PostgreSQL who is asking.
+3. PostgreSQL returns only the rows that caller may see. See [db](../db/README.md).
+4. The read is recorded in the audit log, in the same transaction. If that fails, no data is returned.
+
+A record that does not exist and one the caller may not see get the same 404.
 
 Errors use [problem details](https://www.rfc-editor.org/rfc/rfc9457). When every worker is busy the
 API answers 503 with `Retry-After`; see [ADR 0004](../docs/adr/0004-worker-pool-for-blocking-routes.md).
