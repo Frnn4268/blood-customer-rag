@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # New releases wait before we adopt them, so a compromised one has time to be found.
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]
