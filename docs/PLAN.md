@@ -35,7 +35,6 @@ flowchart LR
   B --> P[(PostgreSQL + pgvector)]
   A -->|takes questions| P
   A --> G[(FalkorDB graph)]
-  E --> V[(Valkey)]
   A -->|HTTPS| X[Egress proxy] --> L[Claude API]
   S[AWS Secrets Manager] -. API key .-> A
   K[Keycloak] -. signing keys .-> E
@@ -52,7 +51,6 @@ flowchart LR
 | Egress proxy | The agents' only way out, to Anthropic alone | A hijacked agent service cannot send data elsewhere |
 | PostgreSQL | Documents, vectors, customers, orders, waiting questions, usage ledger, audit | One durable store with row-level security |
 | FalkorDB | Which products are bought by the same customers, without customer data | RDS does not list Apache AGE |
-| Valkey | Rate limits shared by several gateways | Envoy's global rate limit needs a Redis-compatible store |
 
 Blood talks to PostgreSQL through a local PgBouncer that handles TLS to the database. Blood and the agents
 share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
@@ -64,6 +62,8 @@ share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
   [ADR 0010](adr/0010-product-graph-without-customers.md).
 - **No separate memory store.** The agents read the last three questions of the same person about the same
   customer from PostgreSQL, where row-level security applies. After 30 minutes a conversation is over.
+- **No Redis or Valkey.** Limits on questions and money are in PostgreSQL. Only the limits of requests would gain from
+  it, once several gateways run.
 - **No semantic cache by default.** Published attacks poison similarity-based caches and leak
   answers across users.
 - **No code obfuscation.** See section 6.
@@ -138,7 +138,8 @@ PostgreSQL decides which rows each caller sees. Agents have no tools that could 
 | Read audit log | - | - | - | - | yes | - |
 | Manage roles and limits | - | - | - | - | - | yes |
 
-Admins do not get customer data implicitly.
+Admins do not get customer data implicitly. Two rows are not routes of the API: documents are loaded with a command, and
+roles and limits are changed in the sign-in server and the settings. The role `kb_editor` exists, and can do nothing yet.
 
 ## 5. Observability
 
@@ -242,11 +243,11 @@ tests/              cross-service suites
 docs/               architecture, decisions, threat model, runbooks
 ```
 
-SOLID is applied through ports and adapters: model, retriever, graph, cache and judge are
-interfaces. Test implementations live only in `tests/`.
+SOLID is applied where it helps: the team of agents receives the model, the search and the graph, and does not know how
+they work. Test implementations live only in `tests/`. See [how the code is divided](architecture.md#how-the-code-is-divided).
 
-`.claude/` contains `CLAUDE.md`, scoped rules, skills (`write-blood`, `add-agent`, `run-evals`,
-`security-gate`, `update-threat-model`), a security reviewer and a Blood reviewer, plus hooks that
+`.claude/` contains `CLAUDE.md`, scoped rules, skills (`write-blood`, `security-gate`,
+`update-threat-model`), a security reviewer and a Blood reviewer, plus hooks that
 block secrets and unsafe commands.
 
 ## 11. Phases
