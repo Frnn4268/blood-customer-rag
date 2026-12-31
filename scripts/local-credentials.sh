@@ -10,7 +10,7 @@ chmod 700 "$folder"
 cd "$folder"
 umask 022
 
-for name in postgres_admin db_migrator db_api db_agents db_ingest db_reports graph_agents graph_ingest keycloak_admin grafana_admin; do
+for name in postgres_admin db_migrator db_api db_agents db_ingest db_reports graph_agents graph_ingest keycloak_admin grafana_admin metabase_admin; do
   [ -s "${name}_password" ] || openssl rand -hex 24 > "${name}_password"
 done
 # Compose needs a file to mount when the owner has not added a key.

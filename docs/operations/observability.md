@@ -34,6 +34,19 @@ flowchart LR
 `envoy_cluster_upstream_rq_total` counts each request twice, with and without its status code. Use
 `envoy_cluster_upstream_rq_completed_total` instead.
 
+## Cost and results over time
+
+Prometheus forgets, and loses what was not sent before a crash. The exact numbers are in PostgreSQL:
+
+- **API:** `GET /v1/reports/usage` has tokens and cost by day, agent and model for the last 30 days. Analysts, auditors
+  and admins can read it.
+- **Metabase:** `make reports` starts it at <http://localhost:3001> with one dashboard. The user is
+  `admin@example.com`, and the password is in `.local/credentials/metabase_admin_password`.
+
+Metabase signs in to PostgreSQL as `reports`. That login reads four views and no table, so nobody can use Metabase to
+read a question, an answer or the name of a customer. It does show which customer numbers cost the most, so give
+access to it only to people who may know that.
+
 ## Alerts
 
 | Alert | First thing to look at |

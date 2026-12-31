@@ -179,8 +179,8 @@ It stays behind Envoy, unprivileged, with no internet egress and no provider key
 
 - **Dockerfiles:** multi-stage, bases pinned by digest, minimal hardened runtime, non-root, no
   shell, build secrets never in layers, SBOM and provenance.
-- **Compose:** `compose.yaml` runs the product, and `compose.observability.yaml` adds telemetry. Read-only
-  filesystems, dropped capabilities, isolated networks, memory limits, health checks, file secrets.
+- **Compose:** `compose.yaml` runs the product, `compose.observability.yaml` adds telemetry, and
+  `compose.reports.yaml` adds Metabase. Read-only filesystems, dropped capabilities, isolated networks, memory limits, health checks, file secrets.
 - **Helm:** Envoy Gateway routes and policies, autoscaling, disruption budgets, default-deny
   network policies, restricted pod security, External Secrets, schema-validated values.
 - **Terraform:** network, EKS with a private endpoint, RDS, ElastiCache, ECR, KMS, IAM through Pod

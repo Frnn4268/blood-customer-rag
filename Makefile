@@ -30,6 +30,12 @@ observe: ## Start it together with dashboards at http://localhost:3000
 	scripts/local-credentials.sh
 	docker compose -f compose.yaml -f compose.observability.yaml up -d --build --wait
 
+.PHONY: reports
+reports: ## Start it together with Metabase at http://localhost:3001
+	scripts/local-credentials.sh
+	docker compose -f compose.yaml -f compose.reports.yaml up -d --build --wait
+	scripts/setup-metabase.py http://localhost:3001 .local/credentials
+
 .PHONY: data
 data: ## Load the policies and the sales dataset into the local environment
 	docker compose run --rm --build ingest
@@ -40,10 +46,10 @@ assets: ## Copy the models and test questions out of the image definition
 
 .PHONY: down
 down: ## Stop the local environment and keep its data
-	docker compose -f compose.yaml -f compose.observability.yaml down
+	docker compose -f compose.yaml -f compose.observability.yaml -f compose.reports.yaml down
 
 .PHONY: test
-test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry ## Run every test
+test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry test-reports ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -85,6 +91,11 @@ verify-live: assets ## Measure the answers of real Claude. Costs money and needs
 test-telemetry: ## Follow one question through traces, logs, metrics and dashboards
 	docker compose build api agents
 	cd tests && uv run --locked pytest telemetry
+
+.PHONY: test-reports
+test-reports: ## Check what Metabase shows, and what it cannot reach
+	docker compose build api agents
+	cd tests && uv run --locked pytest reports
 
 .PHONY: test-alerts
 test-alerts: ## Test that alerts sound when they should

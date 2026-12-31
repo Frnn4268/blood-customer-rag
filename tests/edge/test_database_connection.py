@@ -43,6 +43,7 @@ def test_limits_survive_the_connection_pool(edge: Edge):
     assert settings.splitlines() == [
         "agents|statement_timeout=10s,idle_in_transaction_session_timeout=10s",
         "api|statement_timeout=3s,idle_in_transaction_session_timeout=5s,TimeZone=UTC",
+        "reports|app.role=analyst,default_transaction_read_only=on,statement_timeout=30s",
     ]
 
 
