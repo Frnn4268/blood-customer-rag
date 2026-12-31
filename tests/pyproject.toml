@@ -2,7 +2,7 @@
 name = "blood-customer-rag-tests"
 version = "0.0.0"
 requires-python = ">=3.13"
-dependencies = ["httpx==0.29.0", "pytest==9.2.0"]
+dependencies = ["httpx==0.29.0", "psycopg[binary]==3.3.4", "pytest==9.2.0"]
 
 [tool.uv]
 package = false
@@ -10,4 +10,5 @@ package = false
 exclude-newer = "14 days"
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 addopts = "-ra --strict-markers"
