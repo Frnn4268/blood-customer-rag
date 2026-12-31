@@ -65,6 +65,17 @@ def claim(connection: psycopg.Connection) -> Job | None:
     return Job(*row) if row else None
 
 
+def earlier(cursor: psycopg.Cursor, job: Job) -> tuple[tuple[str, str], ...]:
+    """The last questions of this person about this customer, oldest first. Older ones are a new conversation."""
+    cursor.execute(
+        "SELECT question, COALESCE(answer, 'No answer was found.') FROM chat.questions"
+        " WHERE subject = %s AND role = %s AND customer_id = %s AND state IN ('answered', 'abstained')"
+        " AND finished_at > now() - interval '30 minutes' ORDER BY created_at DESC LIMIT 3",
+        (job.subject, job.role, job.customer_id),
+    )
+    return tuple((mask(asked), answer) for asked, answer in reversed(cursor.fetchall()))
+
+
 def finish(connection: psycopg.Connection, job: Job, state: str, outcome: Outcome, calls: list[Call]) -> bool:
     """Stores the result and the cost together. Returns False if another worker has taken the question over."""
     with acting_for(connection, job.caller) as cursor:
@@ -177,8 +188,9 @@ class Worker:
                     " VALUES ('question.answer', %s, true, %s)",
                     (f"customer:{job.customer_id}", job.trace_id),
                 )
+                conversation = earlier(cursor, job)
             team = Team(Claude(self._client, Budget(), calls.append), self._search, self._products, reading)
-            outcome = team.answer(Question(mask(job.question), job.customer_id))
+            outcome = team.answer(Question(mask(job.question), job.customer_id, conversation))
         except (Unavailable, GraphUnavailable) as error:
             return "failed", Outcome("abstained", reason=str(error))
         return outcome.state, outcome

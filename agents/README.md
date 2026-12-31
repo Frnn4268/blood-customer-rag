@@ -28,6 +28,8 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 - Logs never hold the text of a question or an answer. LangSmith and ONNX Runtime's reports are turned off.
 - Nothing here imitates Claude. The stand-in for tests is in `tests/agents`.
 - Search runs inside `acting_for(connection, caller)`. Without a caller, PostgreSQL returns nothing.
+- A conversation is the last three questions of one person about one customer, within 30 minutes. It helps to
+  understand a question, and is never evidence for an answer.
 - Documents are untrusted. Hidden characters and HTML are refused, and suspicious wording is reported to the
   person who reviews the document.
 

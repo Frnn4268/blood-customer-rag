@@ -53,6 +53,8 @@ class Question:
     text: str
     # The customer whose orders may be used. Comes from the token or from a checked assignment.
     customer_id: int | None
+    # Earlier questions of the same person about the same customer, with their answers.
+    earlier: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,11 @@ class _State(TypedDict, total=False):
 def _data(label: str, text: str) -> dict:
     """Names the block. Text inside it cannot end it early."""
     return {"type": "text", "text": f"<{label}>\n{escape(text, quote=False)}\n</{label}>"}
+
+
+def _asked(question: Question) -> list[dict]:
+    earlier = "\n\n".join(f"Question: {asked}\nAnswer: {answer}" for asked, answer in question.earlier)
+    return [*([_data("earlier_conversation", earlier)] if earlier else []), _data("question", question.text)]
 
 
 def _clean(searches: list[str]) -> list[str]:
@@ -157,7 +164,7 @@ class Team:
     # Finding evidence
 
     def _route(self, question: Question) -> _State:
-        route = self._claude.decide("router", ROUTER, prompts.ROUTER, [_data("question", question.text)], Route)
+        route = self._claude.decide("router", ROUTER, prompts.ROUTER, _asked(question), Route)
         return {"route": route, "searches": _clean(route.searches) or [question.text[:200]]}
 
     def _after_route(self, state: _State) -> str:
@@ -174,7 +181,8 @@ class Team:
             route = state["route"]
             named = order_details(cursor, question.customer_id, route.orders)
             # Only orders that the person wrote down, so a model cannot pick another one.
-            written = set(re.findall(r"[A-Za-z0-9]+", question.text)) & set(route.orders)
+            words = " ".join([question.text, *(asked for asked, _ in question.earlier)])
+            written = set(re.findall(r"[A-Za-z0-9]+", words)) & set(route.orders)
             requested = [] if route.request == "none" else open_orders(cursor, question.customer_id, sorted(written))
             return {"evidence": named or recent_orders(cursor, question.customer_id), "requested": requested}
 
@@ -206,7 +214,7 @@ class Team:
         return {"evidence": list(known.values()), "rounds": state["rounds"] + 1 if grew else MAX_ROUNDS}
 
     def _grade(self, question: Question, state: _State) -> _State:
-        content = [_data("passages", self._as_text(state["evidence"])), _data("question", question.text)]
+        content = [_data("passages", self._as_text(state["evidence"])), *_asked(question)]
         grade = self._claude.decide("grader", ROUTER, prompts.GRADER, content, Grade)
         return {"grade": grade, "searches": _clean(grade.searches)}
 
@@ -222,7 +230,7 @@ class Team:
         if state["complaints"]:
             content.append(_data("earlier_draft", state["draft"].text))
             content.append(_data("problems_to_fix", "\n".join(state["complaints"])))
-        content.append(_data("question", question.text))
+        content += _asked(question)
         draft = inspect(self._claude.write("writer", prompts.WRITER, content), state["evidence"])
         repairs = state["repairs"] + bool(state["complaints"])
         complaints = [f"The draft {problem}." for problem in draft.problems]
@@ -238,7 +246,7 @@ class Team:
         cited = {citation.source for citation in state["draft"].citations}
         content = [
             _data("evidence", self._as_text(state["evidence"])),
-            _data("question", question.text),
+            *_asked(question),
             _data("answer", state["draft"].text),
             _data("notes", f"Cited: {', '.join(sorted(cited))}. Doubts: {'; '.join(state['draft'].doubts) or 'none'}."),
         ]

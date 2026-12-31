@@ -62,6 +62,8 @@ share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
 - **No Graphiti.** It needs an LLM to extract every fact, so it could not be tested here. The
   graph is built from purchase data and holds no customers: see
   [ADR 0010](adr/0010-product-graph-without-customers.md).
+- **No separate memory store.** The agents read the last three questions of the same person about the same
+  customer from PostgreSQL, where row-level security applies. After 30 minutes a conversation is over.
 - **No semantic cache by default.** Published attacks poison similarity-based caches and leak
   answers across users.
 - **No code obfuscation.** See section 6.
