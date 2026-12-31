@@ -1,11 +1,15 @@
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 
+import psycopg
 import pytest
 from claude_double import APPROVE, FakeClaude, cited
+from database import Database, load_seed, running_database
 from rag.answering import Outcome, Question, Team
 from rag.claude import Budget
 from rag.search import Passage
+from rag.worker import Worker
 
 REFUNDS = Passage(
     "refunds#refund-policy", "Returns and refunds: Refund policy",
@@ -47,3 +51,45 @@ def ask() -> Callable[..., tuple[Outcome, FakeClaude]]:
         return team.answer(Question(question, 1)), fake
 
     return run
+
+
+@pytest.fixture(scope="session")
+def database(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Database]:
+    with running_database(f"agents-test-{uuid.uuid4().hex[:8]}", tmp_path_factory.mktemp("secrets")) as started:
+        load_seed(started)
+        yield started
+
+
+class Queue:
+    def __init__(self, database: Database):
+        self.database = database
+
+    def connect(self) -> psycopg.Connection:
+        return psycopg.connect(
+            host="127.0.0.1", port=self.database.port, dbname="app", user="agents",
+            password=self.database.passwords["agents"], autocommit=True,
+        )  # fmt: skip
+
+    def ask(self, text: str = "How long do I have?", customer: int = 1, **context: object) -> str:
+        """Stores a question exactly as the API does."""
+        caller = context or {"subject": "u1", "role": "customer", "customer_id": customer}
+        with self.database.session("api", **caller) as connection:
+            stored = connection.execute(
+                "INSERT INTO chat.questions (customer_id, question) VALUES (%s, %s) RETURNING id::text",
+                (customer, text),
+            ).fetchone()[0]
+            connection.commit()
+        return stored
+
+    def read(self, question: str, columns: str = "state, answer, citations, reason, attempts") -> tuple:
+        with self.database.session("agents", subject="u1", role="customer") as connection:
+            return connection.execute(f"SELECT {columns} FROM chat.questions WHERE id = %s", (question,)).fetchone()
+
+    def worker(self, fake: FakeClaude, **options: object) -> Worker:
+        return Worker(self.connect, fake.sdk(), FakeSearch(), **options)
+
+
+@pytest.fixture
+def queue(database: Database) -> Iterator[Queue]:
+    yield Queue(database)
+    database.admin("TRUNCATE chat.requests, chat.questions, chat.model_calls, chat.workers")

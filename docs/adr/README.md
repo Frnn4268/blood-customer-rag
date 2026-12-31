@@ -10,5 +10,6 @@
 | [0006](0006-search-by-meaning.md) | Search uses one vector per section and nothing else | Accepted |
 | [0007](0007-agents-without-tools.md) | A fixed team of agents without tools | Accepted |
 | [0008](0008-questions-wait-in-postgresql.md) | Questions wait in PostgreSQL, and the agents open no port | Accepted |
+| [0009](0009-a-person-decides.md) | Agents write requests down, and a person decides | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.

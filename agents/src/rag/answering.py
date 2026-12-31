@@ -4,10 +4,11 @@ No agent has tools. Models only choose searches, write text and judge it. All re
 fixed queries that run as the caller, so an agent that obeys an attacker still reaches nothing new.
 """
 
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal, Protocol, TypedDict
 
@@ -18,7 +19,7 @@ from pydantic import BaseModel, ConfigDict
 from rag import prompts
 from rag.checks import Citation, Draft, inspect
 from rag.claude import JUDGE, ROUTER, BudgetExceeded, Claude, Declined
-from rag.evidence import Evidence, from_passage, order_details, recent_orders
+from rag.evidence import Evidence, from_passage, open_orders, order_details, recent_orders
 from rag.search import Passage
 
 MAX_ROUNDS = 3
@@ -30,6 +31,7 @@ class Route(BaseModel):
     topic: Literal["policy", "orders", "both", "other"]
     searches: list[str]
     orders: list[str]
+    request: Literal["none", "cancel_order", "return_order"]
 
 
 class Grade(BaseModel):
@@ -59,6 +61,9 @@ class Outcome:
     citations: tuple[Citation, ...] = ()
     # For the log and the dashboards. Never shown to the customer.
     reason: str = ""
+    # What a person should decide: a kind of request and the orders it is about.
+    request: str = "none"
+    orders: tuple[str, ...] = ()
 
 
 class Finder(Protocol):
@@ -73,6 +78,7 @@ class _State(TypedDict, total=False):
     rounds: int
     repairs: int
     complaints: list[str]
+    requested: list[str]
     draft: Draft
     outcome: Outcome
 
@@ -102,14 +108,19 @@ class Team:
         self._jury = jury
 
     def answer(self, question: Question) -> Outcome:
+        state: _State = {"evidence": [], "requested": [], "complaints": [], "rounds": 0, "repairs": 0}
         try:
-            return self._graph(question).invoke({"evidence": [], "complaints": [], "rounds": 0, "repairs": 0})[
-                "outcome"
-            ]
+            for state in self._graph(question).stream(state, stream_mode="values"):  # noqa: B007, B020
+                pass
+            outcome = state["outcome"]
         except BudgetExceeded:
-            return Outcome("abstained", reason="budget")
+            outcome = Outcome("abstained", reason="budget")
         except Declined as declined:
-            return Outcome("abstained", reason=str(declined))
+            outcome = Outcome("abstained", reason=str(declined))
+        # A request reaches a person even when no answer was good enough.
+        if not state["requested"]:
+            return outcome
+        return replace(outcome, request=state["route"].request, orders=tuple(state["requested"]))
 
     def _graph(self, question: Question):
         graph = StateGraph(_State)
@@ -140,14 +151,20 @@ class Team:
         return {"route": route, "searches": _clean(route.searches) or [question.text[:200]]}
 
     def _after_route(self, state: _State) -> str:
+        if state["route"].request != "none":
+            return "read_orders"
         return {"policy": "search", "other": "abstain"}.get(state["route"].topic, "read_orders")
 
     def _read_orders(self, question: Question, state: _State) -> _State:
         if question.customer_id is None:
             return {}
         with self._reading() as cursor:
-            named = order_details(cursor, question.customer_id, state["route"].orders)
-            return {"evidence": named or recent_orders(cursor, question.customer_id)}
+            route = state["route"]
+            named = order_details(cursor, question.customer_id, route.orders)
+            # Only orders that the person wrote down, so a model cannot pick another one.
+            written = set(re.findall(r"[A-Za-z0-9]+", question.text)) & set(route.orders)
+            requested = [] if route.request == "none" else open_orders(cursor, question.customer_id, sorted(written))
+            return {"evidence": named or recent_orders(cursor, question.customer_id), "requested": requested}
 
     def _after_orders(self, state: _State) -> str:
         if state["route"].topic == "both":

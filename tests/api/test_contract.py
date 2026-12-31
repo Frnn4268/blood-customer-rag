@@ -28,7 +28,7 @@ CALLERS = {
 def agents_are_working(service: Stack) -> None:
     """Without this, every question gets 503 and the other answers are never checked."""
     service.database.admin(
-        "TRUNCATE chat.questions, chat.model_calls, chat.workers;"
+        "TRUNCATE chat.requests, chat.questions, chat.model_calls, chat.workers;"
         " INSERT INTO chat.workers VALUES ('agents', now() + '1 hour')"
     )
 

@@ -19,6 +19,7 @@ security:
 tags:
   - name: Customers
   - name: Questions
+  - name: Requests
   - name: Reports
   - name: Audit
   - name: Health
@@ -111,10 +112,7 @@ paths:
       summary: Read a question and its answer
       description: Only the person who asked can read it.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/Uuid"
       responses:
         "200":
           description: The question, with its answer when there is one
@@ -124,6 +122,91 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/questions/{id}/feedback:
+    post:
+      tags: [Questions]
+      operationId: rateAnswer
+      summary: Say whether an answer helped
+      description: Only the person who asked can rate it. A later rating replaces the earlier one.
+      parameters:
+        - $ref: "#/components/parameters/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [helpful]
+              properties:
+                helpful: { type: boolean }
+      responses:
+        "204": { description: Stored }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/requests:
+    get:
+      tags: [Requests]
+      operationId: listRequests
+      summary: List requests to cancel or return an order
+      description: |
+        Newest first. A request appears when a customer asks for it in a question. Customers see their own.
+        Support sees those of the customers assigned to them.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The newest requests
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/requests/{id}/decision:
+    post:
+      tags: [Requests]
+      operationId: decideRequest
+      summary: Approve or reject a request
+      description: |
+        For support. Read the question first: a person has to decide this, because the agents only wrote down
+        what they understood. An approved cancellation cancels the order. An approved return changes nothing by
+        itself. A decision is final.
+      parameters:
+        - $ref: "#/components/parameters/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve: { type: boolean }
+      responses:
+        "200":
+          description: The decided request
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Request" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /v1/orders/{id}:
     get:
@@ -241,6 +324,11 @@ components:
       required: true
       schema: { type: integer, format: int64, minimum: 1 }
       example: 12347
+    Uuid:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Limit:
       name: limit
       in: query
@@ -349,6 +437,20 @@ components:
           items: { $ref: "#/components/schemas/Citation" }
         created_at: { type: string, format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
+    Request:
+      type: object
+      additionalProperties: false
+      required: [id, kind, order_id, customer_id, question_id, question, state, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { enum: [cancel_order, return_order] }
+        order_id: { $ref: "#/components/schemas/OrderId" }
+        customer_id: { type: integer, format: int64 }
+        question_id: { type: string, format: uuid }
+        question: { type: string, description: What the customer wrote }
+        state: { enum: [pending, approved, rejected] }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
     Citation:
       type: object
       additionalProperties: false

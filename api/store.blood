@@ -29,6 +29,15 @@ priv struct QuestionRow { id: str, customer_id: i64, question: str, state: str, 
 @derive(std.Json)
 struct Question { id: str, customer_id: i64, question: str, state: str, answer: Option<str>, citations: Vec<Citation>, created_at: str, finished_at: Option<str> }
 
+/// Something a customer wants done to an order, which a person has to decide.
+@derive(sql.Row, std.Json)
+struct Request { id: str, kind: str, order_id: str, customer_id: i64, question_id: str, question: str, state: str, created_at: str, decided_at: Option<str> }
+
+@derive(sql.Row)
+priv struct Undecided { kind: str, order_id: str, state: str, own: bool }
+
+enum Decided { Done(Request), Unknown, OwnRequest, AlreadyDecided }
+
 enum Asked { Queued(str), UnknownCustomer, TooMany, NoAgents }
 
 @derive(std.Json)
@@ -119,4 +128,46 @@ fn find_question(who: Identity, id: str) -> Option<Question> needs { sql.Db } fa
     let .Some(row) = found else { return .None }
     let citations = std.json.Cursor.new(std.bytes.of_str(row.citations)).decode<Vec<Citation>>()?
     .Some(Question { id: row.id.clone(), customer_id: row.customer_id, question: row.question.clone(), state: row.state.clone(), answer: row.answer.clone(), citations, created_at: row.created_at.clone(), finished_at: row.finished_at.clone() })
+}
+
+/// False when there is no answer that this person asked for.
+fn rate_answer(who: Identity, id: str, helpful: bool) -> bool needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> bool {
+        identify(mut tx, who)?
+        let changed = tx.exec(sql"UPDATE chat.questions SET helpful = $helpful WHERE id = ($id::text)::uuid AND state = 'answered'")? == 1
+        record(mut tx, who, "question.rate", "question:$id", changed)?
+        changed
+    })?
+}
+
+/// Newest first. Customers see their own, support those of the customers assigned to them.
+fn list_requests(who: Identity, limit: i64) -> Vec<Request> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Vec<Request> {
+        identify(mut tx, who)?
+        record(mut tx, who, "request.list", "requests", true)?
+        tx.query_as<Request>(sql"SELECT r.id::text AS id, r.kind, r.order_id, r.customer_id, r.question_id::text AS question_id, COALESCE(q.question, '') AS question, r.state, to_json(r.created_at) #>> '{}' AS created_at, to_json(r.decided_at) #>> '{}' AS decided_at FROM chat.requests AS r LEFT JOIN chat.questions AS q ON q.id = r.question_id ORDER BY r.created_at DESC, r.id LIMIT $limit")?
+    })?
+}
+
+/// Stores the decision and, for an approved cancellation, cancels the order in the same transaction.
+fn decide_request(who: Identity, id: str, approve: bool) -> Decided needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Decided {
+        identify(mut tx, who)?
+        // The lock makes a second decision wait, and then see the first one.
+        let found = tx.query_opt<Undecided>(sql"SELECT kind, order_id, state, requested_by = ${who.subject} AS own FROM chat.requests WHERE id = ($id::text)::uuid FOR UPDATE")?
+        let .Some(request) = found else {
+            record(mut tx, who, "request.decide", "request:$id", false)?
+            return .Unknown
+        }
+        let pending = request.state == "pending"
+        record(mut tx, who, "request.decide", "request:$id", pending && !request.own)?
+        if request.own { return .OwnRequest }
+        if !pending { return .AlreadyDecided }
+        let state: str = if approve { "approved" } else { "rejected" }
+        let _ = tx.exec(sql"UPDATE chat.requests SET state = $state WHERE id = ($id::text)::uuid")?
+        if approve && request.kind == "cancel_order" {
+            let _ = tx.exec(sql"UPDATE app.orders SET cancelled = true WHERE id = ${request.order_id}")?
+        }
+        .Done(tx.query_one<Request>(sql"SELECT r.id::text AS id, r.kind, r.order_id, r.customer_id, r.question_id::text AS question_id, COALESCE(q.question, '') AS question, r.state, to_json(r.created_at) #>> '{}' AS created_at, to_json(r.decided_at) #>> '{}' AS decided_at FROM chat.requests AS r LEFT JOIN chat.questions AS q ON q.id = r.question_id WHERE r.id = ($id::text)::uuid")?)
+    })?
 }

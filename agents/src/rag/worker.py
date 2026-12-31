@@ -47,6 +47,10 @@ class Job:
     trace_id: str | None
     attempts: int
 
+    @property
+    def caller(self) -> Caller:
+        return Caller(self.subject, self.role, self.customer_id if self.role == "customer" else None)
+
 
 def claim(connection: psycopg.Connection) -> Job | None:
     """Takes the oldest question, or one whose earlier worker disappeared."""
@@ -62,7 +66,7 @@ def claim(connection: psycopg.Connection) -> Job | None:
 
 def finish(connection: psycopg.Connection, job: Job, state: str, outcome: Outcome, calls: list[Call]) -> bool:
     """Stores the result and the cost together. Returns False if another worker has taken the question over."""
-    with acting_for(connection, Caller(job.subject, job.role)) as cursor:
+    with acting_for(connection, job.caller) as cursor:
         cursor.executemany(
             "INSERT INTO chat.model_calls (question_id, agent, model, input_tokens, output_tokens, cache_read_tokens,"
             " cache_write_tokens, cost_usd, milliseconds, outcome) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -77,7 +81,15 @@ def finish(connection: psycopg.Connection, job: Job, state: str, outcome: Outcom
                 outcome.reason or None, prompts.VERSION, job.id, job.attempts,
             ),
         )  # fmt: skip
-        return cursor.rowcount == 1
+        if cursor.rowcount != 1:
+            return False
+        for order in outcome.orders:
+            cursor.execute(
+                "INSERT INTO chat.requests (question_id, kind, order_id, customer_id) VALUES (%s, %s, %s, %s)"
+                " ON CONFLICT DO NOTHING",
+                (job.id, outcome.request, order, job.customer_id),
+            )
+        return True
 
 
 class Worker:
@@ -152,10 +164,8 @@ class Worker:
         return True
 
     def _answer(self, connection: psycopg.Connection, job: Job, calls: list[Call]) -> tuple[str, Outcome]:
-        caller = Caller(job.subject, job.role, job.customer_id if job.role == "customer" else None)
-
         def reading() -> AbstractContextManager[psycopg.Cursor]:
-            return acting_for(connection, caller)
+            return acting_for(connection, job.caller)
 
         try:
             with reading() as cursor:

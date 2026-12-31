@@ -10,6 +10,9 @@ tests check every answer against it.
 | `GET /v1/orders/{id}` | The customer, or assigned support |
 | `POST /v1/customers/{id}/questions` | The customer, or assigned support |
 | `GET /v1/questions/{id}` | The person who asked |
+| `POST /v1/questions/{id}/feedback` | The person who asked |
+| `GET /v1/requests` | The customer, or assigned support |
+| `POST /v1/requests/{id}/decision` | Assigned support, but not the person who asked |
 | `GET /v1/reports/sales-by-country` | Analysts |
 | `GET /v1/audit/events` | Auditors |
 | `GET /health/live` | Anyone. The process is running. |

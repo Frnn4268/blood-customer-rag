@@ -70,7 +70,8 @@ class FakeClaude:
         if isinstance(reply, str):
             stop = reply
         elif isinstance(reply, dict):
-            content = [{"type": "text", "text": json.dumps(reply)}]
+            usual = {"request": "none"} if agent == "router" else {}
+            content = [{"type": "text", "text": json.dumps(usual | reply)}]
         else:
             content = [self._block(body, text, places, reply.source) for text, places in reply.blocks]
         return httpx2.Response(200, json={

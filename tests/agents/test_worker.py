@@ -4,62 +4,16 @@ import os
 import subprocess
 import sys
 import threading
-import uuid
-from collections.abc import Iterator
 from decimal import Decimal
 
 import httpx2
-import psycopg
 import pytest
 from claude_double import FakeClaude, cited
-from conftest import FakeSearch, replies
+from conftest import Queue, replies
 from containers import eventually
-from database import Database, load_seed, running_database
 from rag.answering import Outcome
 from rag.privacy import mask
-from rag.worker import Worker, claim, finish
-
-
-@pytest.fixture(scope="module")
-def database(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Database]:
-    with running_database(f"worker-test-{uuid.uuid4().hex[:8]}", tmp_path_factory.mktemp("secrets")) as started:
-        load_seed(started)
-        yield started
-
-
-class Queue:
-    def __init__(self, database: Database):
-        self.database = database
-
-    def connect(self) -> psycopg.Connection:
-        return psycopg.connect(
-            host="127.0.0.1", port=self.database.port, dbname="app", user="agents",
-            password=self.database.passwords["agents"], autocommit=True,
-        )  # fmt: skip
-
-    def ask(self, text: str = "How long do I have?", customer: int = 1, **context: object) -> str:
-        """Stores a question exactly as the API does."""
-        caller = context or {"subject": "u1", "role": "customer", "customer_id": customer}
-        with self.database.session("api", **caller) as connection:
-            stored = connection.execute(
-                "INSERT INTO chat.questions (customer_id, question) VALUES (%s, %s) RETURNING id::text",
-                (customer, text),
-            ).fetchone()[0]
-            connection.commit()
-        return stored
-
-    def read(self, question: str, columns: str = "state, answer, citations, reason, attempts") -> tuple:
-        with self.database.session("agents", subject="u1", role="customer") as connection:
-            return connection.execute(f"SELECT {columns} FROM chat.questions WHERE id = %s", (question,)).fetchone()
-
-    def worker(self, fake: FakeClaude, **options: object) -> Worker:
-        return Worker(self.connect, fake.sdk(), FakeSearch(), **options)
-
-
-@pytest.fixture
-def queue(database: Database) -> Iterator[Queue]:
-    yield Queue(database)
-    database.admin("TRUNCATE chat.questions, chat.model_calls, chat.workers")
+from rag.worker import claim, finish
 
 
 def test_a_question_is_answered_and_its_cost_is_stored(queue: Queue):

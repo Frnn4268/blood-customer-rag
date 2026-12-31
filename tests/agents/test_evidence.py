@@ -1,12 +1,9 @@
 """What the agents can read about orders, on a real database with its row policies."""
 
-import uuid
-from collections.abc import Iterator
-
 import pytest
 from claude_double import FakeClaude, cited
 from conftest import FakeSearch, replies
-from database import Database, load_seed, running_database
+from database import Database
 from rag.answering import Question, Team
 from rag.database import Caller, acting_for
 from rag.evidence import order_details, recent_orders
@@ -14,13 +11,6 @@ from rag.evidence import order_details, recent_orders
 ANA = Caller("ana", "customer", 1)
 # Assigned to customers 1 and 3.
 AGENT = Caller("agent-1", "support")
-
-
-@pytest.fixture(scope="module")
-def database(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Database]:
-    with running_database(f"agents-test-{uuid.uuid4().hex[:8]}", tmp_path_factory.mktemp("secrets")) as started:
-        load_seed(started)
-        yield started
 
 
 @pytest.mark.parametrize(

@@ -113,7 +113,8 @@ No agent may combine untrusted content, private data and actions without human a
 | Router | the question | no | no |
 | Grader | the question and policies | the caller's own orders, for questions about both | no |
 | Writer and judges | the question and policies | the caller's own orders | no |
-| Actions (planned) | the question | the caller's own orders | only a proposal that a person approves |
+
+The only action is a request that a person decides: see [ADR 0009](adr/0009-a-person-decides.md).
 
 The customer identity always comes from the verified token, never from model output. Agents call
 fixed, parameterized queries and never write SQL.
@@ -128,7 +129,7 @@ PostgreSQL decides which rows each caller sees. Agents have no tools that could 
 |---|---|---|---|---|---|---|
 | Ask questions | own data | assigned customers | - | - | - | - |
 | Read customer records | own | assigned | masked | - | - | - |
-| Approve agent actions | - | yes | - | - | - | - |
+| Approve requests to cancel or return | - | assigned customers | - | - | - | - |
 | Manage documents | - | - | - | yes | - | - |
 | Read usage and cost | own | - | yes | - | yes | yes |
 | Read audit log | - | - | - | - | yes | - |
