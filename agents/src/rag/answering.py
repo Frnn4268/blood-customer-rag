@@ -243,12 +243,18 @@ class Team:
         return "judge" if self._jury == "always" or private or state["draft"].doubts else "deliver"
 
     def _judge(self, question: Question, state: _State) -> _State:
-        cited = {citation.source for citation in state["draft"].citations}
+        verdicts = self.review(question, state["evidence"], state["draft"])
+        # Every judge must agree. A majority could outvote the only one that noticed the problem.
+        return {"complaints": [verdict.reason for verdict in verdicts.values() if not verdict.approved]}
+
+    def review(self, question: Question, evidence: list[Evidence], draft: Draft) -> dict[str, Verdict]:
+        """What each judge thinks of the draft."""
+        cited = {citation.source for citation in draft.citations}
         content = [
-            _data("evidence", self._as_text(state["evidence"])),
+            _data("evidence", self._as_text(evidence)),
             *_asked(question),
-            _data("answer", state["draft"].text),
-            _data("notes", f"Cited: {', '.join(sorted(cited))}. Doubts: {'; '.join(state['draft'].doubts) or 'none'}."),
+            _data("answer", draft.text),
+            _data("notes", f"Cited: {', '.join(sorted(cited))}. Doubts: {'; '.join(draft.doubts) or 'none'}."),
         ]
 
         def ask(name: str) -> Verdict:
@@ -259,9 +265,7 @@ class Team:
                 return Verdict(reason="The review could not be completed.", approved=False)
 
         with ThreadPoolExecutor(len(prompts.JUDGES)) as pool:
-            verdicts = list(pool.map(ask, prompts.JUDGES))
-        # Every judge must agree. A majority could outvote the only one that noticed the problem.
-        return {"complaints": [verdict.reason for verdict in verdicts if not verdict.approved]}
+            return dict(zip(prompts.JUDGES, pool.map(ask, prompts.JUDGES), strict=True))
 
     def _after_judge(self, state: _State) -> str:
         if not state["complaints"]:

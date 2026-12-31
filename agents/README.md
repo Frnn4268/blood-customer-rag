@@ -33,6 +33,18 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 - Documents are untrusted. Hidden characters and HTML are refused, and suspicious wording is reported to the
   person who reviews the document.
 
+## Measuring real answers
+
+`make verify-live` asks real Claude 35 questions and shows 13 known answers to the judges. It needs a key, asks
+before it starts, costs about 2 US dollars (an estimate) and stops near `MAX_USD` (3 by default).
+
+- The questions take the same way as real ones, on a temporary database with invented customers.
+- Code compares the answers with expected facts, sources and requests. No model grades another one.
+- For the judges, it compares each one alone, a majority, and the rule that is in use: all must agree.
+- The cases are in `data/evaluation`. They are few, so one more or one less mistake is not a trend.
+
+Run it after a change to a prompt or a model. **It has never run against real Claude, because there is no key yet.**
+
 ## Settings of the agent service
 
 | Variable | Default | Meaning |
