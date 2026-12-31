@@ -1,0 +1,122 @@
+# Running on AWS
+
+> [!IMPORTANT]
+> Nothing in this repository has been created in AWS. The files are checked without an account, so the first plan can
+> still show something that AWS does not accept. **Creating this costs money from the first hour.**
+
+## What it creates
+
+```mermaid
+flowchart TB
+  I[Internet] --> W[WAF] --> B[Load balancer, TLS 1.3]
+  subgraph vpc [Network with three zones]
+    subgraph public [Public subnets]
+      B
+      N[NAT gateway]
+    end
+    subgraph nodes [Private subnets]
+      K[EKS, private endpoint]
+    end
+    subgraph data [Subnets without exit]
+      D[(PostgreSQL)]
+    end
+  end
+  B --> K --> D
+  K --> N --> A[Anthropic]
+  K --> S[Secrets Manager]
+  Y[KMS key] -.encrypts.-> D & S & K
+```
+
+| Topic | Decision |
+|---|---|
+| Access to the cluster | No public endpoint. Only the roles in `administrators`, never users or root |
+| Rights of the pods | EKS Pod Identity. No access key exists |
+| Machines | Bottlerocket, without shell. Pods cannot reach the rights of the machine |
+| Passwords | Generated in memory and written to Secrets Manager. The state and the plans do not contain them |
+| Database | TLS required, encrypted, no route to the internet |
+| Logs | Network, cluster, database and firewall. One year in production, 30 days elsewhere |
+
+`infra/service` is everything. `infra/environments` has one small file for each environment.
+
+## Cost
+
+List prices of `us-east-1` in USD for a month of 730 hours, read from the public price list on 2026-12-31. **Traffic, logs
+and Anthropic are not included.**
+
+| Part | dev | prod |
+|---|---:|---:|
+| EKS control plane | 73 | 73 |
+| Machines: 2 × t4g.large, 3 × m7g.large | 98 | 179 |
+| Disks of the machines | 11 | 16 |
+| PostgreSQL: db.t4g.micro, db.m7g.large in two zones | 14 | 251 |
+| NAT gateways: 1, 3 | 33 | 99 |
+| Load balancer | 16 | 16 |
+| Public IPv4 addresses: 4, 6 | 15 | 22 |
+| Firewall, keys and secrets | 14 | 14 |
+| **Total, about** | **274** | **670** |
+
+The budget only sends a message. It stops nothing.
+
+## Before the first time
+
+1. An AWS account that has nothing else in it, with MFA for root and CloudTrail turned on for the whole organization.
+2. A bucket for the state, with versions, encryption and no public access. Write its name in `infra/environments/*/main.tf`.
+3. A DNS zone in Route 53, and an IAM role for administrators.
+4. An OpenID Connect provider for sign-in. The Keycloak of this repository is for local use.
+5. The role that Auto Scaling uses. A new account does not have it, and the key names it:
+   `aws iam create-service-linked-role --aws-service-name autoscaling.amazonaws.com`.
+6. A way into the network, such as AWS Client VPN or Systems Manager. The cluster cannot be reached without it.
+7. A rule in GitHub that only you can create tags that start with `v`. Whoever creates one publishes signed images.
+
+## First installation
+
+The owner runs these. No workflow does, and Claude Code is blocked from doing it.
+
+1. In `infra/environments/dev`, run `tofu init` and `tofu plan -out plan.tfplan`. Read the plan, then apply that file.
+   If the first apply stops halfway, raise `passwords_version` by one before you repeat it. Otherwise the database and
+   Secrets Manager can hold different passwords.
+2. Write three secrets in Secrets Manager, as JSON. Terraform creates them empty.
+
+   | Secret | Keys |
+   |---|---|
+   | `rag-dev/anthropic` | `anthropic_api_key` |
+   | `rag-dev/gateway-tls` | `gateway.crt`, `gateway.key`. Only the load balancer sees it, so your own authority is enough |
+   | `rag-dev/graph-tls` | `graph.crt`, `graph.key`, for the name `graph` |
+
+3. Copy `deploy/flux/clusters/example`, and fill in `cluster.yaml` with what `tofu output cluster_settings` prints.
+4. Push a tag such as `v0.1.0`, so that the release workflow publishes signed images and chart. Write that version in
+   `chart_version`. A new version runs only after a pull request changes it there.
+5. Install Flux in the cluster for that folder.
+6. Create the DNS record of the service for the load balancer.
+
+Without `rag-dev/anthropic` everything starts, and questions are answered with 503.
+
+## Changing passwords
+
+**Not automatic yet.** `passwords_version` writes new values, but PostgreSQL still has the old ones for the logins.
+
+1. Raise `passwords_version` and apply.
+2. As `rag_admin`, run `ALTER ROLE ... PASSWORD` for `migrator`, `api`, `agents`, `ingest` and `reports` with the new values.
+3. Restart the deployments. Between steps 1 and 3 new connections can fail, so do it at a quiet time.
+
+The key of Anthropic is simpler: write the new value, wait for External Secrets, restart `agents`, and revoke the old key.
+
+## Restoring the database
+
+PostgreSQL is the only store that has to be restored. The graph and the search index are built again from it and from the
+public dataset.
+
+1. Restore to a new instance, at a second before the damage. Never over the old one.
+2. Compare the number of customers, orders and questions with what you expect.
+3. Change `database_host` in `cluster.yaml`. Flux does the rest.
+4. Keep the old instance until somebody has checked the service.
+
+| Goal | Value | Basis |
+|---|---|---|
+| Data lost at most | 5 minutes | How often RDS saves its log |
+| Time to restore | Unknown | **Measure it in a rehearsal before production** |
+
+## Removing an environment
+
+Suspend Flux and delete the ingress first, or the load balancer stays and blocks the network. Production refuses to be
+deleted until `production` is changed, which is on purpose.

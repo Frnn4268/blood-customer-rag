@@ -25,7 +25,7 @@ on LangGraph, and answers come from Claude.
 | 4. Telemetry, usage and dashboards | Done |
 | 5. Attack, load and resilience suites | Done, except attacks on the real model |
 | 6. Helm, Flux and admission policies | Done, in a local cluster. Signatures not tried yet |
-| 7. Terraform and release pipeline | Planned |
+| 7. Terraform and release pipeline | Written and checked without an account. Never run in AWS |
 | 8. Documentation review | Planned |
 
 ## Run it locally
@@ -62,4 +62,4 @@ The answer appears at the address in `location`. Without a key, the API refuses 
 run with a real key yet.
 
 Read next: [plan](docs/PLAN.md) · [deployment](deploy/README.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
-[contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).
+[running on AWS](docs/operations/aws.md) · [licenses](docs/licenses.md) · [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).

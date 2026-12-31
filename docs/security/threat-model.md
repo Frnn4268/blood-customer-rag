@@ -47,8 +47,9 @@ Documents and model output are untrusted even though they arrive from inside the
 | T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; one outbound destination; no text in logs, traces or metrics | Active | `Agents`, `Edge` and `Telemetry` jobs |
 | T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Active for each question, person and day | `Edge`, `API` and `Agents` jobs |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
-| T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
+| T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git. Passwords never reach the state of Terraform | `Secret scan` and `Infrastructure` jobs |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
+| T17 | Somebody takes over the AWS account through this repository (E) | No workflow has rights in AWS; no lasting keys; private cluster endpoint | Written, **never run in AWS** | `Infrastructure` job |
 | T15 | One pod attacks the others in Kubernetes (E, I) | Nothing connects unless a rule names it; restricted pods without a Kubernetes token | Active | `Cluster` job |
 | T16 | A foreign image runs in the cluster (T) | A list of images, each with a digest; ours need the signature of the release workflow | List and digest active, **signature not tried yet** | `Cluster` job |
 | T12 | An agent changes an order (T, E) | Agents only write requests down; a person decides; PostgreSQL enforces it | Active | `Database`, `API`, `Agents` and `Edge` jobs |

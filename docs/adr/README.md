@@ -14,5 +14,6 @@
 | [0010](0010-product-graph-without-customers.md) | The graph holds products, not customers | Accepted |
 | [0011](0011-telemetry-without-texts.md) | Telemetry is pushed, and holds no texts | Accepted |
 | [0012](0012-the-cluster-runs-the-tested-files.md) | The cluster runs the same files that the tests attack | Accepted |
+| [0013](0013-publishing-is-not-deploying.md) | Publishing is not deploying, and the state holds no secrets | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.

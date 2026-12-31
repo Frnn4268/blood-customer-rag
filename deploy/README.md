@@ -1,7 +1,7 @@
 # Deployment
 
 Nothing here has been deployed. The chart is tested in a disposable local cluster, and the Flux files only against the
-definitions of their controllers. **You decide when anything reaches AWS.**
+definitions of their controllers. **You decide when anything reaches AWS**, with [these steps](../docs/operations/aws.md).
 
 | Folder | Content |
 |---|---|

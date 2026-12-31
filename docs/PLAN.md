@@ -229,14 +229,14 @@ key, shows an estimated cost first, and is the final gate before production.
 
 ```text
 .claude/            project rules, skills, review agents, hooks
-.github/workflows/  CI, security, release, disabled deployment
+.github/workflows/  CI, security and release
 api/                Blood API
 agents/             Python package: ingestion, search and agents
 policies/           OPA policies
 db/                 migrations, roles, row security
 data/               policies, evaluation questions and dataset licenses
 deploy/             compose, chart, flux
-infra/              Terraform modules and environments
+infra/              Terraform module and environments
 observability/      collector, dashboards, alerts
 tests/              cross-service suites
 docs/               architecture, decisions, threat model, runbooks
