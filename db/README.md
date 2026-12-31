@@ -26,14 +26,15 @@ connection cannot pass one caller's identity to the next. Missing values match n
 | kb_editor, admin | - | - | - |
 
 **Limit:** PostgreSQL trusts the service to set these values correctly. A fully compromised service
-could claim to be any customer. That is why the services verify the token themselves, and why a
+could claim to be any customer. That is why only the gateway can reach the API, and why a
 language model never chooses these values.
 
 ## Logins
 
 | Login | Can |
 |---|---|
-| `api`, `agents` | Read what the caller may see and add audit events |
+| `api` | Read what the caller may see, add questions and audit events |
+| `agents` | Read what the caller may see, answer waiting questions, record their cost |
 | `ingest` | Load and update customers, products and orders, but not delete them |
 | `migrator` | Own the tables. Cannot read customer rows or manage roles |
 

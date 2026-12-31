@@ -33,6 +33,8 @@ CREATE ROLE ingest LOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD :'i
 ALTER ROLE api SET statement_timeout = '3s';
 ALTER ROLE api SET idle_in_transaction_session_timeout = '5s';
 ALTER ROLE api SET timezone = 'UTC';
+ALTER ROLE agents SET statement_timeout = '10s';
+ALTER ROLE agents SET idle_in_transaction_session_timeout = '10s';
 
 CREATE DATABASE app OWNER migrator;
 REVOKE ALL ON DATABASE app FROM PUBLIC;

@@ -15,8 +15,8 @@ claims := input.attributes.metadataContext.filterMetadata["envoy.filters.http.jw
 request := input.attributes.request.http
 
 permissions := {
-	"customer": {"customers:read", "orders:read"},
-	"support": {"customers:read", "orders:read"},
+	"customer": {"customers:read", "orders:read", "questions:ask"},
+	"support": {"customers:read", "orders:read", "questions:ask"},
 	"analyst": {"reports:read"},
 	"kb_editor": set(),
 	"auditor": {"audit:read"},
@@ -28,6 +28,8 @@ routes := [
 	{"method": "GET", "path": ["v1", "customers", "*"], "needs": "customers:read"},
 	{"method": "GET", "path": ["v1", "customers", "*", "orders"], "needs": "orders:read"},
 	{"method": "GET", "path": ["v1", "orders", "*"], "needs": "orders:read"},
+	{"method": "POST", "path": ["v1", "customers", "*", "questions"], "needs": "questions:ask"},
+	{"method": "GET", "path": ["v1", "questions", "*"], "needs": "questions:ask"},
 	{"method": "GET", "path": ["v1", "reports", "sales-by-country"], "needs": "reports:read"},
 	{"method": "GET", "path": ["v1", "audit", "events"], "needs": "audit:read"},
 ]
