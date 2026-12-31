@@ -41,6 +41,15 @@ priv fn order_id(raw: str) -> str fails { std.Malformed } {
 @derive(std.Json)
 struct NewQuestion { question: str }
 
+@derive(Copy, std.Json)
+struct Feedback { helpful: bool }
+
+@derive(Copy, std.Json)
+struct Decision { approve: bool }
+
+@derive(Copy, http.Query)
+struct RequestsQuery { limit: Option<i64> }
+
 @derive(std.Json)
 struct Accepted { id: str, state: str }
 
@@ -70,6 +79,15 @@ priv fn asked(outcome: Asked) -> http.Response {
         .UnknownCustomer => http.Response.status_problem(404),
         .TooMany => http.problem(429, "Wait for your earlier answers, or try again in an hour.").with_header("Retry-After", "60"),
         .NoAgents => http.problem(503, "Questions cannot be answered right now.").with_header("Retry-After", "60"),
+    }
+}
+
+priv fn decided(outcome: Decided) -> http.Response {
+    match outcome {
+        .Done(request) => http.Response.json(200, request),
+        .Unknown => http.Response.status_problem(404),
+        .OwnRequest => http.problem(403, "Someone else has to decide a request that you made."),
+        .AlreadyDecided => http.problem(409, "This request was already decided."),
     }
 }
 
@@ -109,6 +127,15 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
             },
             ASK => asked(ask(who, id_param(req)?, question_text(req.json<NewQuestion>()?.question)?)?),
             QUESTION => found(find_question(who, uuid(req.param(0) ?? "")?)?),
+            FEEDBACK => {
+                if !rate_answer(who, uuid(req.param(0) ?? "")?, req.json<Feedback>()?.helpful)? { return http.Response.status_problem(404) }
+                http.Response.no_content()
+            },
+            REQUESTS => {
+                let page = http.parse_query<RequestsQuery>(query)?
+                http.Response.json(200, Page<Request> { items: list_requests(who, page_size(page.limit)?)? })
+            },
+            DECISION => decided(decide_request(who, uuid(req.param(0) ?? "")?, req.json<Decision>()?.approve)?),
             ORDER => found(find_order(who, order_id(req.param(0) ?? "")?)?),
             SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
             AUDIT_EVENTS => {

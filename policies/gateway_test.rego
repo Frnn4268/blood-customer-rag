@@ -12,6 +12,9 @@ expected := {
 	["GET", "/v1/orders/O1"]: {"customer", "support"},
 	["POST", "/v1/customers/1/questions"]: {"customer", "support"},
 	["GET", "/v1/questions/Q1"]: {"customer", "support"},
+	["POST", "/v1/questions/Q1/feedback"]: {"customer", "support"},
+	["GET", "/v1/requests"]: {"customer", "support"},
+	["POST", "/v1/requests/R1/decision"]: {"support"},
 	["GET", "/v1/reports/sales-by-country"]: {"analyst"},
 	["GET", "/v1/audit/events"]: {"auditor"},
 }

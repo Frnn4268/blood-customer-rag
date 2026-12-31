@@ -33,8 +33,8 @@ language model never chooses these values.
 
 | Login | Can |
 |---|---|
-| `api` | Read what the caller may see, add questions and audit events |
-| `agents` | Read what the caller may see, answer waiting questions, record their cost |
+| `api` | Read what the caller may see, add questions and audit events, cancel an order after approval |
+| `agents` | Read what the caller may see, answer waiting questions, record their cost, write down requests |
 | `ingest` | Load and update customers, products and orders, but not delete them |
 | `migrator` | Own the tables. Cannot read customer rows or manage roles |
 
