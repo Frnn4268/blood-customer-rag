@@ -1,0 +1,6 @@
+misconfigurations:
+  - id: AWS-0176
+    statement: PgBouncer keeps connections open, and the tokens of IAM last 15 minutes. Each service has its own password.
+  - id: AWS-0177
+    paths: [environments/dev/main.tf, environments/staging/main.tf, service/database.tf]
+    statement: Only production is protected from deletion. A test checks that it is.
