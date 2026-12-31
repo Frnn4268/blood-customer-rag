@@ -17,11 +17,15 @@ build: ## Build the container images
 	docker build -t blood-customer-rag/api api
 
 .PHONY: test
-test: test-guard test-api ## Run every test
+test: test-guard test-db test-api ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
 	python3 .claude/hooks/test_guard.py
+
+.PHONY: test-db
+test-db: ## Test the migrations and the isolation between customers
+	cd tests && uv run --locked pytest db
 
 .PHONY: test-api
 test-api: build ## Check the Blood code, then test the API image
