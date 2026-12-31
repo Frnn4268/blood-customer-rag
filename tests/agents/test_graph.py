@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from claude_double import FakeClaude, cited
 from conftest import Queue, replies
+from containers import docker
 from graph import Graph, running_graph
 from rag.graph import MIN_CUSTOMERS, GraphUnavailable, Products, load, pairs
 from redis import Redis
@@ -22,6 +23,7 @@ def graph(database) -> Iterator[Graph]:
         INSERT INTO app.customers SELECT n, 'C', n || '@example.com', 'Malta' FROM generate_series(101, 130) AS n;
         INSERT INTO app.products VALUES
             ('90001', 'RED LAMP'), ('90002', 'WAX CANDLE'), ('90003', 'BIG RUG'), ('90004', 'SECRET GIFT'),
+            ('90005', 'CANCELLED CUP'),
             ('POST', 'POSTAGE');
         INSERT INTO app.orders SELECT 'G' || n, n, now(), false FROM generate_series(101, 130) AS n;
         INSERT INTO app.order_items SELECT 'G' || n, 1, '90001', 1, 1 FROM generate_series(101, 130) AS n;
@@ -31,6 +33,10 @@ def graph(database) -> Iterator[Graph]:
         INSERT INTO app.order_items VALUES ('G101', 4, '90004', 1, 1);
         INSERT INTO app.orders VALUES ('G0', 1, now() + interval '1 day', false);
         INSERT INTO app.order_items VALUES ('G0', 1, '90001', 1, 1);
+        INSERT INTO app.orders SELECT 'GC' || n, n, now(), true FROM generate_series(101, 130) AS n;
+        INSERT INTO app.order_items SELECT 'GC' || n, 1, '90005', 1, 1 FROM generate_series(101, 130) AS n;
+        INSERT INTO app.orders VALUES ('G3', 3, now() + interval '2 days', false);
+        INSERT INTO app.order_items VALUES ('G3', 1, '90003', 1, 1);
     """)
     try:
         with running_graph() as started:
@@ -85,6 +91,23 @@ def test_a_product_in_the_question_is_found_by_name(advise: Callable):
 def test_without_a_product_the_newest_order_decides(advise: Callable):
     _, fake = advise()
     assert "also bought WAX CANDLE" in sent(fake)
+
+
+def test_products_that_the_customer_has_are_not_advised(graph: Graph):
+    found = Products(graph.connect()).bought_with(["90001"], ["90001", "90002"], private=True)
+    assert [item.lines for item in found] == [
+        ("Customers who bought RED LAMP also bought BIG RUG: 25 customers bought both.",)
+    ]
+
+
+def test_support_gets_advice_for_the_customer_in_the_question(queue: Queue, graph: Graph):
+    """agent-1 may also see customer 3, whose newest order is a rug."""
+    queue.ask("What goes with the last order?", 1, subject="agent-1", role="support")
+    fake = FakeClaude(replies(router=[ADVICE]))
+    with queue.connect() as connection:
+        queue.worker(fake, products=Products(graph.connect())).step(connection)
+    assert "Customers who bought RED LAMP" in sent(fake)
+    assert "Customers who bought BIG RUG" not in sent(fake)
 
 
 def test_unknown_products_end_in_the_customers_own_order(advise: Callable):
@@ -151,6 +174,12 @@ def test_a_connection_needs_the_right_server_and_login(graph: Graph, changed: di
 def test_the_server_refuses_connections_without_encryption(graph: Graph):
     with pytest.raises(RedisError):
         Redis(host="localhost", port=graph.port, socket_timeout=5).ping()
+
+
+def test_the_server_opens_one_port(graph: Graph):
+    sockets = docker("exec", graph.name, "cat", "/proc/net/tcp", "/proc/net/tcp6")
+    listening = {line.split()[1].rsplit(":")[-1] for line in sockets.splitlines() if " 0A " in line}
+    assert {int(port, 16) for port in listening} == {6379}
 
 
 def test_a_lost_graph_is_a_failure_and_not_an_answer(queue: Queue):
