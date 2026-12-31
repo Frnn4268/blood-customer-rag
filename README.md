@@ -19,8 +19,8 @@ on LangGraph, and answers come from Claude.
 | Phase | Status |
 |---|---|
 | 0. Repository, tooling and CI | Done |
-| 1. API, database, identity and permissions | In progress |
-| 2. Data, ingestion and retrieval | Planned |
+| 1. API, database, identity and permissions | Done |
+| 2. Data, ingestion and retrieval | In progress |
 | 3. Agents, jury, graph and human approval | Planned |
 | 4. Telemetry, usage and dashboards | Planned |
 | 5. Attack, load and resilience suites | Planned |
@@ -34,12 +34,13 @@ You need Docker with 5 GB of memory, [uv](https://docs.astral.sh/uv/) and OpenSS
 
 ```sh
 make up
+make data
 TOKEN=$(cd tests && uv run identity.py analyst)
 curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
   https://localhost:8443/v1/reports/sales-by-country
 ```
 
-The API documentation is at <https://localhost:8443/docs/>. The answer above is an empty list, because loading the data arrives in phase 2. `make down` stops everything.
+The API documentation is at <https://localhost:8443/docs/>. `make down` stops everything.
 `make up` creates its own passwords and certificate in `.local/`. They are not secrets worth
 protecting, and Git ignores them.
 

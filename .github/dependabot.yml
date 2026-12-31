@@ -11,13 +11,13 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /api
+    directories: [/api, /agents]
     schedule:
       interval: weekly
     cooldown:
       default-days: 14
   - package-ecosystem: uv
-    directory: /tests
+    directories: [/agents, /tests]
     schedule:
       interval: weekly
     cooldown:
