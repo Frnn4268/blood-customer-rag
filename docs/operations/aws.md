@@ -109,7 +109,8 @@ public dataset.
 1. Restore to a new instance, at a second before the damage. Never over the old one.
 2. Compare the number of customers, orders and questions with what you expect.
 3. Change `database_host` in `cluster.yaml`. Flux does the rest.
-4. Keep the old instance until somebody has checked the service.
+4. Delete again the customers who were [deleted](personal-data.md) after that second. The old instance lists them.
+5. Keep the old instance until somebody has checked the service.
 
 | Goal | Value | Basis |
 |---|---|---|

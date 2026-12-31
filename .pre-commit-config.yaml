@@ -39,6 +39,12 @@ repos:
       - id: ruff-format
   - repo: local
     hooks:
+      - id: check-docs
+        name: Check the links between documents
+        language: system
+        entry: python3 scripts/check-docs.py
+        types: [markdown]
+        pass_filenames: false
       - id: hadolint
         name: Lint Dockerfiles
         language: docker_image

@@ -3,3 +3,5 @@ misconfigurations:
     statement: It takes words such as "role" in the settings of Envoy, and "PASSWORD" in SQL without a value, for secrets.
   - id: KSV-0125
     statement: It wants a list of trusted registries. Every image has a digest instead, and the cluster checks that.
+  - id: KSV-01010
+    statement: It takes the column "full_name" in the migrations for the name of a person. They hold no data.

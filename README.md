@@ -4,10 +4,11 @@ A multi-agent retrieval platform that answers questions about customers, orders 
 policies. The public API is written in [Blood](https://github.com/anomalyco/blood), the agents run
 on LangGraph, and answers come from Claude.
 
-> **Status: under construction.** Nothing here has been deployed. Blood is pre-alpha and its
-> cryptography is unaudited; the [plan](docs/PLAN.md) explains how the design contains that risk.
+> **Status: complete for local use, never deployed, and never run with real Claude.** Blood is pre-alpha and its
+> cryptography is unaudited. The [architecture](docs/architecture.md) explains how the design contains that risk. An
+> independent security review is needed before production.
 
-## What it will do
+## What it does
 
 - Answer with verified citations, or say that it does not know.
 - Keep every customer's data isolated, even if the language model is fully hijacked.
@@ -26,7 +27,7 @@ on LangGraph, and answers come from Claude.
 | 5. Attack, load and resilience suites | Done, except attacks on the real model |
 | 6. Helm, Flux and admission policies | Done, in a local cluster. Signatures not tried yet |
 | 7. Terraform and release pipeline | Written and checked without an account. Never run in AWS |
-| 8. Documentation review | Planned |
+| 8. Documentation review and a run from a new clone | Done |
 
 ## Run it locally
 
@@ -61,5 +62,5 @@ curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
 The answer appears at the address in `location`. Without a key, the API refuses questions with 503. This has not
 run with a real key yet.
 
-Read next: [plan](docs/PLAN.md) · [deployment](deploy/README.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
+Read next: [architecture](docs/architecture.md) · [plan](docs/PLAN.md) · [deployment](deploy/README.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
 [running on AWS](docs/operations/aws.md) · [licenses](docs/licenses.md) · [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).
