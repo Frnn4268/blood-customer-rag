@@ -65,21 +65,30 @@ def test_a_person_can_sign_in_and_use_the_api(edge: Edge, identity: LocalIdentit
 
 
 @pytest.mark.parametrize(
-    ("changes", "problem"),
+    "address",
+    ["https://evil.example/", f"{REDIRECT}.evil.example", "https://localhost:8443/", "http://localhost:8443/docs/"],
+)
+def test_sign_in_never_redirects_to_another_address(identity: LocalIdentity, address: str):
+    with httpx.Client(timeout=20) as browser:
+        response = start(identity, browser, redirect_uri=address, code_challenge="x" * 43, code_challenge_method="S256")
+    assert response.status_code == 400
+    assert "location" not in response.headers
+
+
+@pytest.mark.parametrize(
+    ("changes", "error"),
     [
-        ({}, "code_challenge"),
-        ({"redirect_uri": "https://evil.example/"}, "redirect_uri"),
-        ({"redirect_uri": "https://localhost:8443/docs/oauth2-redirect.html.evil.example"}, "redirect_uri"),
+        ({}, "invalid_request"),
+        ({"code_challenge": "x" * 43, "code_challenge_method": "plain"}, "invalid_request"),
         ({"response_type": "token"}, "unauthorized_client"),
     ],
+    ids=["no PKCE", "weak PKCE", "implicit flow"],
 )
-def test_unsafe_sign_in_requests_are_refused(identity: LocalIdentity, changes: dict, problem: str):
+def test_unsafe_ways_to_sign_in_are_refused(identity: LocalIdentity, changes: dict, error: str):
     with httpx.Client(timeout=20) as browser:
         response = start(identity, browser, **changes)
-    location = response.headers.get("location", "")
-    assert "code=" not in location.replace("error", "")
-    assert not location.startswith("https://evil.example")
-    assert problem in location or (response.status_code == 400 and problem == "redirect_uri")
+    assert response.status_code == 302
+    assert f"error={error}" in response.headers["location"]
 
 
 def test_the_documentation_is_served_safely(edge: Edge):
