@@ -2,7 +2,8 @@
 
 ## Set up
 
-You need Git, Docker, Python 3.11 or newer, and [pre-commit](https://pre-commit.com).
+You need Git, Docker, Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and
+[pre-commit](https://pre-commit.com).
 
 ```sh
 make setup   # install the Git hooks
