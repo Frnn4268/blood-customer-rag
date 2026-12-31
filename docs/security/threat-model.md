@@ -42,10 +42,10 @@ Documents and model output are untrusted even though they arrive from inside the
 | T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Networks active; agents planned, phase 3 | `Edge` job |
 | T3 | Reading another customer's data (I) | Identity from the token; row-level security | Active | `Database`, `API` and `Edge` jobs |
 | T4 | Privilege escalation through roles (E) | Deny by default; roles only an administrator can change | Active | `Test` and `Edge` jobs |
-| T5 | Prompt injection by users or documents (T, E) | Separation of powers between agents | Planned, phase 3 | - |
+| T5 | Prompt injection by users or documents (T, E) | Agents without tools; reading is done by fixed queries as the caller | Active in the package; service planned, phase 3 | `Agents` job |
 | T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Active for documents; memory planned, phase 3 | `Knowledge` and `Database` jobs |
-| T7 | Data leaving through model output (I) | Output checks; no remote content; masked logs | Planned, phase 3 | - |
-| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Rate limits active; the rest planned, phase 3 | `Edge` job |
+| T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; masked logs | Output checks active; masked logs planned, phase 4 | `Agents` job |
+| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Active for each question; budgets per user planned, phase 3 | `Edge` and `Agents` jobs |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |

@@ -21,7 +21,7 @@ on LangGraph, and answers come from Claude.
 | 0. Repository, tooling and CI | Done |
 | 1. API, database, identity and permissions | Done |
 | 2. Data, ingestion and retrieval | In progress |
-| 3. Agents, jury, graph and human approval | Planned |
+| 3. Agents, jury, graph and human approval | In progress |
 | 4. Telemetry, usage and dashboards | Planned |
 | 5. Attack, load and resilience suites | Planned |
 | 6. Helm, Flux and admission policies | Planned |

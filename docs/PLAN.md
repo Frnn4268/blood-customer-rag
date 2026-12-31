@@ -68,27 +68,11 @@ Blood talks to PostgreSQL through a local PgBouncer that handles TLS to the data
 
 ## 3. Agents
 
-```mermaid
-flowchart TD
-  I[Input guard] --> R{Router}
-  R -->|simple| D[Documents agent]
-  R -->|account data| C[Customer agent]
-  R -->|relationships| GM[Graph agent]
-  R -->|complex| PL[Planner] --> D & C & GM
-  D --> CR{Evidence good enough?}
-  CR -->|no, at most 3 rounds| RW[Rewrite query] --> D
-  CR -->|yes| S[Writer with citations]
-  C & GM --> S
-  S --> VF[Deterministic checks]
-  VF -->|clear| OG[Output guard]
-  VF -->|doubtful or sensitive| J[Jury]
-  J -->|approve| OG
-  J -->|reject, at most 2 repairs| S
-  J -->|still rejected| H[Human review or abstain]
-```
+The graph and the reasons for it are in [ADR 0007](adr/0007-agents-without-tools.md).
 
-- **Patterns:** routing, planner-workers, parallel retrieval, corrective retrieval,
-  evaluator-optimizer, jury, human approval.
+- **Patterns:** routing, corrective retrieval, evaluator-optimizer, jury, human approval. The router also
+  plans, so there is no separate planner.
+- **No tools:** models return data, and our code does the reading with fixed queries.
 - **Loop limits:** iterations, tokens, cost, wall time, and stop when a round adds no evidence.
 - **Retrieval:** one vector per section, built from its title and text. Word search, rank fusion and a
   reranker were measured and left out: see [ADR 0006](adr/0006-search-by-meaning.md).
@@ -105,8 +89,8 @@ flowchart TD
   for judging, Claude Haiku 5.5 for routing. Opus 5.6 requires 30-day data retention.
 - The writer uses native citations. Judges and router use structured outputs in separate calls,
   because the API does not allow both in one request.
-- Prompt caching with stable prefixes, token counting before large calls, streaming answers,
-  typed error handling, and explicit handling of refusals and schema failures.
+- Typed error handling, and explicit handling of refusals and schema failures. Prompt caching is off,
+  because it starts at 512 tokens and the instructions are shorter.
 - The usage ledger stores input, output, cache-read and cache-write tokens from every response.
 
 ### Credentials
@@ -126,10 +110,10 @@ No agent may combine untrusted content, private data and actions without human a
 
 | Agent | Untrusted content | Private data | Actions |
 |---|---|---|---|
-| Documents | yes | no | no |
-| Customer | validated parameters only | yes | no |
-| Graph | validated parameters only | yes | no |
-| Actions | no | yes | yes, with human approval |
+| Router | the question | no | no |
+| Grader | the question and policies | the caller's own orders, for questions about both | no |
+| Writer and judges | the question and policies | the caller's own orders | no |
+| Actions (planned) | the question | the caller's own orders | only a proposal that a person approves |
 
 The customer identity always comes from the verified token, never from model output. Agents call
 fixed, parameterized queries and never write SQL.
