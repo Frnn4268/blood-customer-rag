@@ -1,0 +1,25 @@
+namespace api
+
+/// Who is asking. Envoy verifies the token, removes any copy of these headers sent by the client,
+/// and then writes them from the token's claims.
+struct Identity {
+    subject: str,
+    role: str,
+    /// Empty unless the token belongs to a customer.
+    customer_id: str,
+    trace_id: Option<str>,
+}
+
+fn Identity.from_request(req: http.Request, trace: Option<std.log.SpanContext>) -> Option<Identity> {
+    let subject = req.header("x-auth-subject") ?? ""
+    let role = req.header("x-auth-role") ?? ""
+    let customer_id = req.header("x-auth-customer-id") ?? ""
+    if subject.is_empty() || role.is_empty() { return .None }
+    // PostgreSQL would refuse a malformed number too, but as a server error.
+    if !customer_id.is_empty() && (std.num.parse_i64(customer_id) ?? 0) <= 0 { return .None }
+    let trace_id: Option<str> = match trace {
+        .Some(span) => .Some(span.trace_id.to_hex()),
+        .None => .None,
+    }
+    .Some(Identity { subject, role, customer_id, trace_id })
+}

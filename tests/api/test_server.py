@@ -73,7 +73,7 @@ def test_logs_are_json_without_secrets_or_raw_paths(stack: Stack):
     httpx.get(f"{stack.url}/customers/ana@example.com?card=4111")
     logs = eventually(lambda: "unmatched" in stack.logs() and stack.logs())
     assert all(isinstance(json.loads(line), dict) for line in logs.splitlines())
-    for forbidden in (stack.password, "ana@example.com", "4111"):
+    for forbidden in (stack.database.passwords["api"], "ana@example.com", "4111"):
         assert forbidden not in logs
 
 

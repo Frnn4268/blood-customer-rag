@@ -2,7 +2,7 @@
 
 import psycopg
 import pytest
-from conftest import MIGRATIONS, Database
+from database import MIGRATIONS, Database
 from psycopg.errors import CheckViolation, InsufficientPrivilege
 
 TABLES = ("customers", "orders", "order_items")

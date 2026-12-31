@@ -1,0 +1,84 @@
+namespace api
+
+// Prices and totals are text because JSON numbers would lose decimal precision.
+
+@derive(sql.Row, std.Json)
+struct Customer { id: i64, full_name: str, email: str, country: str }
+
+@derive(sql.Row, std.Json)
+struct Order { id: str, placed_at: str, cancelled: bool, total: str }
+
+@derive(sql.Row, std.Json)
+struct OrderItem { line: i32, product_code: str, description: str, quantity: i32, unit_price: str }
+
+@derive(std.Json)
+struct OrderDetail { id: str, placed_at: str, cancelled: bool, total: str, items: Vec<OrderItem> }
+
+@derive(sql.Row, std.Json)
+struct CountrySales { country: str, customers: i64, orders: i64, revenue: str }
+
+@derive(sql.Row, std.Json)
+struct AuditEvent { id: i64, occurred_at: str, db_user: str, subject: str, role: str, action: str, resource: Option<str>, allowed: bool, trace_id: Option<str> }
+
+@derive(std.Json)
+struct Page<T> { items: Vec<T> }
+
+/// Tells PostgreSQL who is asking. Lasts until the transaction ends, so a pooled connection never
+/// carries it into another request.
+priv fn identify(mut tx: sql.Tx, who: Identity) needs { sql.Db } fails { sql.Error } {
+    let _ = tx.scalar<str>(sql"SELECT set_config('app.subject', ${who.subject}, true) || set_config('app.role', ${who.role}, true) || set_config('app.customer_id', ${who.customer_id}, true)")?
+}
+
+/// Runs in the same transaction as the read, so nothing is returned unless it was recorded.
+priv fn record(mut tx: sql.Tx, who: Identity, action: str, resource: str, allowed: bool) needs { sql.Db } fails { sql.Error } {
+    let _ = tx.exec(sql"INSERT INTO audit.events (action, resource, allowed, trace_id) VALUES ($action, $resource, $allowed, ${who.trace_id})")?
+}
+
+/// `None` means the customer does not exist or this caller may not see it. Callers cannot tell which.
+fn find_customer(who: Identity, id: i64) -> Option<Customer> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Option<Customer> {
+        identify(mut tx, who)?
+        let found = tx.query_opt<Customer>(sql"SELECT id, full_name, email, country FROM app.customers WHERE id = $id")?
+        record(mut tx, who, "customer.read", "customer:$id", found.is_some())?
+        found
+    })?
+}
+
+/// Newest first. `after` is the last order id of the previous page.
+fn list_orders(who: Identity, customer_id: i64, after: Option<str>, limit: i64) -> Option<Vec<Order>> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Option<Vec<Order>> {
+        identify(mut tx, who)?
+        let known = tx.scalar<bool>(sql"SELECT EXISTS (SELECT 1 FROM app.customers WHERE id = $customer_id)")?
+        record(mut tx, who, "order.list", "customer:$customer_id", known)?
+        if !known { return .None }
+        .Some(tx.query_as<Order>(sql"SELECT o.id, to_json(o.placed_at) #>> '{}' AS placed_at, o.cancelled, o.total::text AS total FROM app.order_summaries AS o WHERE o.customer_id = $customer_id AND ($after::text IS NULL OR (o.placed_at, o.id) < (SELECT p.placed_at, p.id FROM app.orders AS p WHERE p.id = $after)) ORDER BY o.placed_at DESC, o.id DESC LIMIT $limit")?)
+    })?
+}
+
+fn find_order(who: Identity, id: str) -> Option<OrderDetail> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Option<OrderDetail> {
+        identify(mut tx, who)?
+        let found = tx.query_opt<Order>(sql"SELECT o.id, to_json(o.placed_at) #>> '{}' AS placed_at, o.cancelled, o.total::text AS total FROM app.order_summaries AS o WHERE o.id = $id")?
+        record(mut tx, who, "order.read", "order:$id", found.is_some())?
+        let .Some(order) = found else { return .None }
+        let items = tx.query_as<OrderItem>(sql"SELECT i.line, i.product_code, p.description, i.quantity, i.unit_price::text AS unit_price FROM app.order_items AS i INNER JOIN app.products AS p ON p.code = i.product_code WHERE i.order_id = $id ORDER BY i.line")?
+        .Some(OrderDetail { id: order.id.clone(), placed_at: order.placed_at.clone(), cancelled: order.cancelled, total: order.total.clone(), items })
+    })?
+}
+
+fn sales_by_country(who: Identity) -> Vec<CountrySales> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Vec<CountrySales> {
+        identify(mut tx, who)?
+        record(mut tx, who, "report.read", "sales_by_country", true)?
+        tx.query_as<CountrySales>(sql"SELECT country, customers, orders, revenue::text AS revenue FROM reporting.sales_by_country ORDER BY country")?
+    })?
+}
+
+/// Newest first. `before` is the last event id of the previous page.
+fn list_audit_events(who: Identity, before: Option<i64>, limit: i64) -> Vec<AuditEvent> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Vec<AuditEvent> {
+        identify(mut tx, who)?
+        record(mut tx, who, "audit.read", "events", true)?
+        tx.query_as<AuditEvent>(sql"SELECT id, to_json(occurred_at) #>> '{}' AS occurred_at, db_user, subject, role, action, resource, allowed, trace_id FROM audit.events WHERE $before::bigint IS NULL OR id < $before ORDER BY id DESC LIMIT $limit")?
+    })?
+}
