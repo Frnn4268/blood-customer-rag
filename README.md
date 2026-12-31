@@ -44,5 +44,20 @@ The API documentation is at <https://localhost:8443/docs/>. `make down` stops ev
 `make up` creates its own passwords and certificate in `.local/`. They are not secrets worth
 protecting, and Git ignores them.
 
+### Ask a question
+
+This needs an Anthropic API key and costs money. Put the key in `secrets/anthropic_api_key`, which Git ignores,
+and run `make up` again. Set a spending limit in the Anthropic console too.
+
+```sh
+TOKEN=$(cd tests && uv run identity.py customer 12347)
+curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"question": "How long do I have to return a lamp?"}' \
+  -i https://localhost:8443/v1/customers/12347/questions
+```
+
+The answer appears at the address in `location`. Without a key, the API refuses questions with 503. This has not
+run with a real key yet.
+
 Read next: [plan](docs/PLAN.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
 [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).

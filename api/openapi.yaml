@@ -3,7 +3,7 @@ info:
   title: Blood Customer RAG API
   version: 0.1.0
   description: |
-    Customers, orders, sales totals and the audit log. Question answering is added in a later version.
+    Customers, orders, questions, sales totals and the audit log.
 
     Every `/v1` endpoint needs a bearer token. What a caller can see depends on the role in that token.
     A record that does not exist and one the caller may not see get the same 404.
@@ -18,6 +18,7 @@ security:
   - bearer: []
 tags:
   - name: Customers
+  - name: Questions
   - name: Reports
   - name: Audit
   - name: Health
@@ -67,6 +68,59 @@ paths:
                     type: array
                     maxItems: 100
                     items: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/customers/{id}/questions:
+    post:
+      tags: [Questions]
+      operationId: askQuestion
+      summary: Ask a question about the shop's policies or this customer's orders
+      description: |
+        The answer takes seconds to minutes. Read it from the address in `Location` until its `state` is
+        `answered`, `abstained` or `failed`. A person can ask 20 questions an hour, 3 at a time.
+      parameters:
+        - $ref: "#/components/parameters/CustomerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewQuestion" }
+      responses:
+        "202":
+          description: The question is waiting for an answer
+          headers:
+            Location:
+              description: Where to read the answer
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AcceptedQuestion" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/questions/{id}:
+    get:
+      tags: [Questions]
+      operationId: getQuestion
+      summary: Read a question and its answer
+      description: Only the person who asked can read it.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The question, with its answer when there is one
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Question" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
@@ -257,6 +311,52 @@ components:
         description: { type: string }
         quantity: { type: integer, description: Negative for returned items }
         unit_price: { $ref: "#/components/schemas/Money" }
+    NewQuestion:
+      type: object
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Not only spaces, and without zero bytes
+          example: How long do I have to return a lamp?
+    AcceptedQuestion:
+      type: object
+      additionalProperties: false
+      required: [id, state]
+      properties:
+        id: { type: string, format: uuid }
+        state: { const: queued }
+    Question:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, question, state, answer, citations, created_at, finished_at]
+      properties:
+        id: { type: string, format: uuid }
+        customer_id: { type: integer, format: int64 }
+        question: { type: string }
+        state:
+          enum: [queued, running, answered, abstained, failed]
+          description: |
+            `abstained` means that no trustworthy answer was found. `failed` means that a technical problem
+            stopped the work, and asking again may help.
+        answer:
+          type: [string, "null"]
+          description: Plain text. `[1]` refers to the first citation.
+        citations:
+          type: array
+          items: { $ref: "#/components/schemas/Citation" }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [source, title, quote]
+      properties:
+        source: { type: string, example: "policy:refunds#refund-policy" }
+        title: { type: string }
+        quote: { type: string, description: The exact text that supports the answer }
     CountrySales:
       type: object
       additionalProperties: false

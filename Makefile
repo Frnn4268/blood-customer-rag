@@ -1,5 +1,8 @@
 .DEFAULT_GOAL := help
 
+# Used when it exists. Nothing here reads it except the agent service.
+export ANTHROPIC_API_KEY_FILE ?= $(wildcard secrets/anthropic_api_key)
+
 .PHONY: help
 help: ## List the available commands
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -15,7 +18,7 @@ lint: ## Run every static check on every file
 .PHONY: build
 build: ## Build the container images
 	docker build -t blood-customer-rag/api api
-	docker compose build ingest
+	docker compose build agents ingest
 
 .PHONY: up
 up: ## Start the local environment at https://localhost:8443
@@ -66,7 +69,7 @@ test-api: ## Check the Blood code, then test the API image
 
 .PHONY: test-edge
 test-edge: ## Test permissions and attacks through the whole environment
-	docker build -t blood-customer-rag/api api
+	docker compose build api agents
 	cd tests && uv run --locked pytest edge
 
 .PHONY: secrets

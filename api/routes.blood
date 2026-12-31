@@ -7,20 +7,26 @@ priv const CUSTOMER_ORDERS: u32 = 4
 priv const ORDER: u32 = 5
 priv const SALES_BY_COUNTRY: u32 = 6
 priv const AUDIT_EVENTS: u32 = 7
+priv const ASK: u32 = 8
+priv const QUESTION: u32 = 9
 
-/// Every route that needs the database.
-priv const DATABASE_ROUTES: [(str, u32); 6] = [
+priv const ASK_PATH: str = "/v1/customers/{id}/questions"
+
+/// Every `GET` route that needs the database.
+priv const DATABASE_ROUTES: [(str, u32); 7] = [
     ("/health/ready", READY),
     ("/v1/customers/{id}", CUSTOMER),
     ("/v1/customers/{id}/orders", CUSTOMER_ORDERS),
     ("/v1/orders/{id}", ORDER),
     ("/v1/reports/sales-by-country", SALES_BY_COUNTRY),
     ("/v1/audit/events", AUDIT_EVENTS),
+    ("/v1/questions/{id}", QUESTION),
 ]
 
 /// The route pattern, never the path itself, which can hold personal data.
 priv fn route_name(id: u32) -> str {
     if id == LIVE { return "/health/live" }
+    if id == ASK { return ASK_PATH }
     for (path, route) in DATABASE_ROUTES {
         if route == id { return path.clone() }
     }
@@ -32,6 +38,7 @@ priv fn route_name(id: u32) -> str {
 layer Exchange.Api: http.Exchange needs { std.Log, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add_with_plan(.Get, "/health/live", LIVE, http.BodyPlan.Discard)?
+        b.add_with_plan(.Post, ASK_PATH, ASK, http.BodyPlan.Worker { max_bytes: .Some(8_192) })?
         for (path, id) in DATABASE_ROUTES { b.add_with_plan(.Get, path, id, http.BodyPlan.Worker {})? }
     }
 

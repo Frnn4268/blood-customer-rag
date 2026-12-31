@@ -38,6 +38,41 @@ priv fn order_id(raw: str) -> str fails { std.Malformed } {
     raw.clone()
 }
 
+@derive(std.Json)
+struct NewQuestion { question: str }
+
+@derive(std.Json)
+struct Accepted { id: str, state: str }
+
+/// PostgreSQL cannot store a zero byte, and a question of only spaces would cost money.
+priv fn question_text(raw: str) -> str fails { std.Malformed } {
+    let text = raw.trim()
+    if text.is_empty() || std.text.char_count(text) > 1_000 || text.contains("\0") { fail std.Malformed { at: 0 } }
+    text.clone()
+}
+
+/// A malformed id would otherwise be a database error.
+priv fn uuid(raw: str) -> str fails { std.Malformed } {
+    let text = std.bytes.of_str(raw)
+    if text.len() != 36 { fail std.Malformed { at: 0 } }
+    for i in 0..text.len() {
+        let dash = i == 8 || i == 13 || i == 18 || i == 23
+        let b = text[i]
+        let hex = (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+        if (dash && b != '-') || (!dash && !hex) { fail std.Malformed { at: i } }
+    }
+    raw.clone()
+}
+
+priv fn asked(outcome: Asked) -> http.Response {
+    match outcome {
+        .Queued(id) => http.Response.json(202, Accepted { id: id.clone(), state: "queued" }).with_header("Location", "/v1/questions/$id"),
+        .UnknownCustomer => http.Response.status_problem(404),
+        .TooMany => http.problem(429, "Wait for your earlier answers, or try again in an hour.").with_header("Retry-After", "60"),
+        .NoAgents => http.problem(503, "Questions cannot be answered right now.").with_header("Retry-After", "60"),
+    }
+}
+
 priv fn found<T: std.Json>(value: Option<T>) -> http.Response {
     match value {
         .Some(body) => http.Response.json(200, body),
@@ -72,6 +107,8 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
                     .None => http.Response.status_problem(404),
                 }
             },
+            ASK => asked(ask(who, id_param(req)?, question_text(req.json<NewQuestion>()?.question)?)?),
+            QUESTION => found(find_question(who, uuid(req.param(0) ?? "")?)?),
             ORDER => found(find_order(who, order_id(req.param(0) ?? "")?)?),
             SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
             AUDIT_EVENTS => {
@@ -81,6 +118,7 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
             _ => http.Response.status_problem(404),
         }
     } catch {
+        http.Answered { answer } => answer,
         std.Malformed { .. } | http.QueryError.MalformedQuery { .. } | http.QueryError.MissingField { .. } | http.QueryError.DuplicateField { .. } | http.QueryError.InvalidField { .. } => http.Response.status_problem(400),
         sql.Error.Timeout | sql.Error.Busy | sql.Error.Connection => http.Response.status_problem(503),
         _ => {

@@ -7,11 +7,13 @@ roles := {"customer", "support", "analyst", "kb_editor", "auditor", "admin"}
 
 # The full matrix. A route or role that is missing here fails `test_matrix_covers_every_route`.
 expected := {
-	"/v1/customers/1": {"customer", "support"},
-	"/v1/customers/1/orders": {"customer", "support"},
-	"/v1/orders/O1": {"customer", "support"},
-	"/v1/reports/sales-by-country": {"analyst"},
-	"/v1/audit/events": {"auditor"},
+	["GET", "/v1/customers/1"]: {"customer", "support"},
+	["GET", "/v1/customers/1/orders"]: {"customer", "support"},
+	["GET", "/v1/orders/O1"]: {"customer", "support"},
+	["POST", "/v1/customers/1/questions"]: {"customer", "support"},
+	["GET", "/v1/questions/Q1"]: {"customer", "support"},
+	["GET", "/v1/reports/sales-by-country"]: {"analyst"},
+	["GET", "/v1/audit/events"]: {"auditor"},
 }
 
 ask(method, path, claims) := {"attributes": {
@@ -22,9 +24,9 @@ ask(method, path, claims) := {"attributes": {
 token(role) := {"sub": "u1", "app_role": role, "customer_id": "1"}
 
 test_matrix if {
-	every path, allowed in expected {
+	every route, allowed in expected {
 		every role in roles {
-			decision := gateway.allow with input as ask("GET", path, token(role))
+			decision := gateway.allow with input as ask(route[0], route[1], token(role))
 			decision == (role in allowed)
 		}
 	}
@@ -43,6 +45,7 @@ test_query_does_not_change_the_decision if {
 test_other_methods_are_refused if {
 	every method in {"POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "get", ""} {
 		not gateway.allow with input as ask(method, "/v1/customers/1", token("customer"))
+		not gateway.allow with input as ask(method, "/v1/questions/Q1", token("customer"))
 	}
 }
 

@@ -30,6 +30,9 @@ ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY --from=python /app/.venv/lib/python3.13/site-packages /app
 COPY --from=models / /assets/models/
 
+FROM runtime AS agents
+ENTRYPOINT ["/usr/bin/python3", "-m", "rag.worker"]
+
 FROM runtime AS ingest
 COPY --from=retail / /assets/retail/
 # `policies` is data/policies, passed as a named build context.

@@ -40,16 +40,24 @@ class FakeClaude:
     replies: dict[str, list]
     requests: list[tuple[str, dict]] = field(default_factory=list)
     calls: list[Call] = field(default_factory=list)
+    models_status: int = 200
     on_request: Callable[[str, dict], httpx2.Response | None] = lambda _agent, _body: None
 
     def sent_to(self, agent: str) -> list[dict]:
         return [body for name, body in self.requests if name == agent]
 
-    def client(self, budget: Budget | None = None) -> Claude:
+    def sdk(self) -> anthropic.Anthropic:
         http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self._handle))
-        return Claude(anthropic.Anthropic(api_key="test", http_client=http), budget or Budget(), self.calls.append)
+        return anthropic.Anthropic(api_key="test", http_client=http)
+
+    def client(self, budget: Budget | None = None) -> Claude:
+        return Claude(self.sdk(), budget or Budget(), self.calls.append)
 
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.startswith("/v1/models/"):
+            name = request.url.path.rsplit("/", 1)[1]
+            model = {"id": name, "type": "model", "display_name": name, "created_at": "2026-01-01T00:00:00Z"}
+            return httpx2.Response(self.models_status, json=model)
         body = json.loads(request.content)
         agent = _AGENTS[body["system"]]
         turn = len(self.sent_to(agent))

@@ -8,6 +8,8 @@ tests check every answer against it.
 | `GET /v1/customers/{id}` | The customer, or assigned support |
 | `GET /v1/customers/{id}/orders` | The customer, or assigned support |
 | `GET /v1/orders/{id}` | The customer, or assigned support |
+| `POST /v1/customers/{id}/questions` | The customer, or assigned support |
+| `GET /v1/questions/{id}` | The person who asked |
 | `GET /v1/reports/sales-by-country` | Analysts |
 | `GET /v1/audit/events` | Auditors |
 | `GET /health/live` | Anyone. The process is running. |
@@ -26,6 +28,12 @@ A record that does not exist and one the caller may not see get the same 404.
 
 Errors use [problem details](https://www.rfc-editor.org/rfc/rfc9457). When every worker is busy the
 API answers 503 with `Retry-After`; see [ADR 0004](../docs/adr/0004-worker-pool-for-blocking-routes.md).
+
+## Questions
+
+The API stores a question and answers 202. The [agent service](../agents/README.md) takes it from the
+database and stores the answer; see [ADR 0008](../docs/adr/0008-questions-wait-in-postgresql.md). When no agent
+service can answer, for example because there is no Anthropic key, the API refuses the question with 503.
 
 ## Settings
 

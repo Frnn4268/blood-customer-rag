@@ -140,6 +140,37 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Answers the questions that wait in the database. It opens no port. Without a key it does nothing,
+  # and the API answers 503.
+  agents:
+    <<: *hardened
+    image: blood-customer-rag/agents
+    build: { context: agents, target: agents }
+    environment:
+      DB_HOST: db
+      DB_USER: agents
+      DB_NAME: app
+      DB_PASSWORD_FILE: /run/secrets/db_agents_password
+      DB_CA_FILE: /run/secrets/db.crt
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+      HTTPS_PROXY: http://egress:3128
+      DAILY_BUDGET_USD: "${DAILY_BUDGET_USD:-5}"
+    secrets: [db_agents_password, db.crt, anthropic_api_key]
+    networks: [data, outbound]
+    mem_limit: 1g
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      egress: { condition: service_started }
+
+  # The agents' only way out. It lets encrypted connections to Anthropic through and nothing else.
+  egress:
+    <<: *hardened
+    image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+    command: [-c, /etc/envoy/envoy.yaml, --log-level, warn, --concurrency, "1"]
+    volumes: ["./deploy/compose/egress.yaml:/etc/envoy/envoy.yaml:ro"]
+    networks: [outbound, internet]
+    mem_limit: 128m
+
   # Loads the policies and the sales dataset: `make data`.
   ingest:
     <<: *hardened
@@ -209,6 +240,8 @@ networks:
   docs: { internal: true }
   pool: { internal: true }
   data: { internal: true }
+  outbound: { internal: true }
+  internet:
 
 volumes:
   db-data:
@@ -223,4 +256,6 @@ secrets:
   db_api_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_api_password" }
   db_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_agents_password" }
   db_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_ingest_password" }
+  # Yours, if it exists. Otherwise an empty file, and questions are refused.
+  anthropic_api_key: { file: "${ANTHROPIC_API_KEY_FILE:-${CREDENTIALS_DIR:-.local/credentials}/no_anthropic_api_key}" }
   keycloak_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/keycloak_admin_password" }

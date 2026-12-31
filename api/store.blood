@@ -21,6 +21,17 @@ struct CountrySales { country: str, customers: i64, orders: i64, revenue: str }
 struct AuditEvent { id: i64, occurred_at: str, db_user: str, subject: str, role: str, action: str, resource: Option<str>, allowed: bool, trace_id: Option<str> }
 
 @derive(std.Json)
+struct Citation { source: str, title: str, quote: str }
+
+@derive(sql.Row)
+priv struct QuestionRow { id: str, customer_id: i64, question: str, state: str, answer: Option<str>, citations: str, created_at: str, finished_at: Option<str> }
+
+@derive(std.Json)
+struct Question { id: str, customer_id: i64, question: str, state: str, answer: Option<str>, citations: Vec<Citation>, created_at: str, finished_at: Option<str> }
+
+enum Asked { Queued(str), UnknownCustomer, TooMany, NoAgents }
+
+@derive(std.Json)
 struct Page<T> { items: Vec<T> }
 
 /// Tells PostgreSQL who is asking. Lasts until the transaction ends, so a pooled connection never
@@ -81,4 +92,31 @@ fn list_audit_events(who: Identity, before: Option<i64>, limit: i64) -> Vec<Audi
         record(mut tx, who, "audit.read", "events", true)?
         tx.query_as<AuditEvent>(sql"SELECT id, to_json(occurred_at) #>> '{}' AS occurred_at, db_user, subject, role, action, resource, allowed, trace_id FROM audit.events WHERE $before::bigint IS NULL OR id < $before ORDER BY id DESC LIMIT $limit")?
     })?
+}
+
+/// Stores a question for the agent service, unless nobody could answer it or this person asked too much.
+fn ask(who: Identity, customer_id: i64, question: str) -> Asked needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Asked {
+        identify(mut tx, who)?
+        let known = tx.scalar<bool>(sql"SELECT EXISTS (SELECT 1 FROM app.customers WHERE id = $customer_id)")?
+        record(mut tx, who, "question.ask", "customer:$customer_id", known)?
+        if !known { return .UnknownCustomer }
+        if !tx.scalar<bool>(sql"SELECT EXISTS (SELECT 1 FROM chat.workers WHERE seen_at > now() - interval '30 seconds')")? { return .NoAgents }
+        // Two requests at once would otherwise both see the last free place.
+        let _ = tx.exec(sql"SELECT pg_advisory_xact_lock(hashtextextended(${who.subject}, 0))")?
+        if tx.scalar<bool>(sql"SELECT count(*) >= 20 OR count(*) FILTER (WHERE state IN ('queued', 'running')) >= 3 FROM chat.questions WHERE created_at > now() - interval '1 hour'")? { return .TooMany }
+        .Queued(tx.scalar<str>(sql"INSERT INTO chat.questions (customer_id, question, trace_id) VALUES ($customer_id, $question, ${who.trace_id}) RETURNING id::text")?)
+    })?
+}
+
+fn find_question(who: Identity, id: str) -> Option<Question> needs { sql.Db } fails { sql.Error, std.json.Bad } {
+    let found = sql.tx(|mut tx: sql.Tx| -> Option<QuestionRow> {
+        identify(mut tx, who)?
+        let found = tx.query_opt<QuestionRow>(sql"SELECT id::text AS id, customer_id, question, state, answer, citations::text AS citations, to_json(created_at) #>> '{}' AS created_at, to_json(finished_at) #>> '{}' AS finished_at FROM chat.questions WHERE id = ($id::text)::uuid")?
+        record(mut tx, who, "question.read", "question:$id", found.is_some())?
+        found
+    })?
+    let .Some(row) = found else { return .None }
+    let citations = std.json.Cursor.new(std.bytes.of_str(row.citations)).decode<Vec<Citation>>()?
+    .Some(Question { id: row.id.clone(), customer_id: row.customer_id, question: row.question.clone(), state: row.state.clone(), answer: row.answer.clone(), citations, created_at: row.created_at.clone(), finished_at: row.finished_at.clone() })
 }
