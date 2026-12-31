@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: cluster, namespace: flux-system }
+data:
+  cluster_name: example
+  region: us-east-1
+  vpc_id: vpc-00000000000000000
+  secrets_prefix: blood-customer-rag/example
+  # Values end up without quotes, so none may start with a sign such as ">".
+  # The exact version, so that a new one runs only after a pull request.
+  chart_version: 0.1.0
+  host: rag.example.com
+  identity_issuer: https://identity.example.com/realms/rag
+  identity_jwks_uri: https://identity.example.com/realms/rag/protocol/openid-connect/certs
+  database_host: example.cluster.us-east-1.rds.amazonaws.com
+  database_cidr: 10.0.0.0/16
+  database_admin: rag_admin
+  certificate_arn: arn:aws:acm:us-east-1:000000000000:certificate/example
+  key_arn: arn:aws:kms:us-east-1:000000000000:key/example
+  waf_arn: arn:aws:wafv2:us-east-1:000000000000:regional/webacl/example

@@ -24,7 +24,7 @@ on LangGraph, and answers come from Claude.
 | 3. Agents, jury, graph and human approval | Done, but never run with real Claude |
 | 4. Telemetry, usage and dashboards | Done |
 | 5. Attack, load and resilience suites | Planned |
-| 6. Helm, Flux and admission policies | Planned |
+| 6. Helm, Flux and admission policies | Done, in a local cluster. Signatures not tried yet |
 | 7. Terraform and release pipeline | Planned |
 | 8. Documentation review | Planned |
 
@@ -61,5 +61,5 @@ curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
 The answer appears at the address in `location`. Without a key, the API refuses questions with 503. This has not
 run with a real key yet.
 
-Read next: [plan](docs/PLAN.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
+Read next: [plan](docs/PLAN.md) · [deployment](deploy/README.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
 [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).
