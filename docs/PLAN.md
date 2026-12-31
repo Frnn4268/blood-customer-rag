@@ -207,6 +207,7 @@ key, shows an estimated cost first, and is the final gate before production.
 | Row security | Cross-customer reads and writes attempted directly in SQL |
 | Integration | Real PostgreSQL, Valkey, FalkorDB, Envoy and Keycloak |
 | Agent | Routing, loop limits, repairs, abstention, human approval |
+| Journey | A question and a cancellation through every container, with a stand-in for Claude |
 | Attack | Hijacked model, injection corpus, poisoned documents, prompt extraction, garak |
 | Retrieval | Recall@k, MRR and nDCG on a held-out set, with a regression threshold |
 | Resilience | Slow or failing model, database, cache and graph |

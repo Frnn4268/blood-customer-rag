@@ -1,0 +1,18 @@
+# Only for tests: the real agent service, talking to a stand-in for Claude instead of to Anthropic.
+services:
+  claude:
+    image: blood-customer-rag/agents
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: [/usr/bin/python3, /tests/claude_server.py]
+    volumes:
+      - ./tests/agents/claude_double.py:/tests/claude_double.py:ro
+      - ./tests/edge/claude_server.py:/tests/claude_server.py:ro
+    networks: [outbound]
+    mem_limit: 256m
+  agents:
+    environment:
+      ANTHROPIC_BASE_URL: http://claude:8080
+    depends_on:
+      claude: { condition: service_started }
