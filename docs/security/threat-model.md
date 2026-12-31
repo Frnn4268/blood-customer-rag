@@ -44,7 +44,7 @@ Documents and model output are untrusted even though they arrive from inside the
 | T4 | Privilege escalation through roles (E) | Deny by default; roles only an administrator can change | Active | `Test` and `Edge` jobs |
 | T5 | Prompt injection by users or documents (T, E) | Agents without tools; reading is done by fixed queries as the caller | Active | `Agents` job |
 | T6 | Poisoned document or memory (T) | Provenance, review state, quarantine; conversations are never evidence, never shared and end after 30 minutes | Active | `Knowledge`, `Database` and `Agents` jobs |
-| T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; one outbound destination; no text in logs | Active | `Agents` and `Edge` jobs |
+| T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; one outbound destination; no text in logs, traces or metrics | Active | `Agents`, `Edge` and `Telemetry` jobs |
 | T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Active for each question, person and day | `Edge`, `API` and `Agents` jobs |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |

@@ -8,7 +8,10 @@ from decimal import Decimal
 
 import anthropic
 from anthropic.types.beta import BetaMessage
+from opentelemetry.trace import Span, SpanKind
 from pydantic import BaseModel, ValidationError
+
+from rag import telemetry
 
 WRITER = "claude-opus-5-6"
 JUDGE = "claude-sonnet-5-6"
@@ -96,10 +99,19 @@ class Claude:
         self._record = record
 
     def _send(self, agent: str, model: str, system: str, content: Sequence[dict], **options: object) -> BetaMessage:
+        with telemetry.tracer.start_as_current_span(f"chat {agent}", kind=SpanKind.CLIENT) as span:
+            return self._measured(span, agent, model, system, content, **options)
+
+    def _measured(
+        self, span: Span, agent: str, model: str, system: str, content: Sequence[dict], **options: object
+    ) -> BetaMessage:
         left = self.budget.take()
         started = time.monotonic()
         try:
-            message = self._client.with_options(timeout=min(left, 60), max_retries=1).beta.messages.create(
+            # The SDK has its own tracing. An environment variable can make it include every text, and it sends our
+            # trace to Anthropic, so it stays off.
+            client = self._client.with_options(timeout=min(left, 60), max_retries=1, open_telemetry=False)
+            message = client.beta.messages.create(
                 model=model,
                 # Not marked for caching: Claude caches from 512 tokens, and these texts are shorter.
                 system=system,
@@ -113,19 +125,19 @@ class Claude:
         attempts = [a for a in message.usage.iterations or [] if getattr(a, "model", None)]
         cost = sum((_cost(a.model, a) for a in attempts), Decimal(0)) or _cost(message.model, message.usage)
         self.budget.pay(cost)
-        self._record(
-            Call(
-                agent=agent,
-                model=message.model,
-                input_tokens=message.usage.input_tokens,
-                output_tokens=message.usage.output_tokens,
-                cache_read_tokens=message.usage.cache_read_input_tokens or 0,
-                cache_write_tokens=message.usage.cache_creation_input_tokens or 0,
-                cost_usd=cost,
-                milliseconds=round((time.monotonic() - started) * 1000),
-                outcome=message.stop_reason or "unknown",
-            )
+        call = Call(
+            agent=agent,
+            model=message.model,
+            input_tokens=message.usage.input_tokens,
+            output_tokens=message.usage.output_tokens,
+            cache_read_tokens=message.usage.cache_read_input_tokens or 0,
+            cache_write_tokens=message.usage.cache_creation_input_tokens or 0,
+            cost_usd=cost,
+            milliseconds=round((time.monotonic() - started) * 1000),
+            outcome=message.stop_reason or "unknown",
         )
+        self._record(call)
+        telemetry.called(span, call)
         if message.stop_reason != "end_turn":
             raise Declined(f"{agent}: stopped because of {message.stop_reason}")
         return message

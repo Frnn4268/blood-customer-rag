@@ -1,0 +1,44 @@
+# `make test-alerts`. Each alert must sound when it should, and stay quiet otherwise.
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - name: a healthy hour
+    interval: 1m
+    input_series:
+      - { series: 'envoy_cluster_upstream_rq_completed_total{envoy_cluster_name="api"}', values: "0+60x90" }
+      - { series: 'envoy_cluster_upstream_rq_xx_total{envoy_cluster_name="api", envoy_response_code_class="5"}', values: "0+1x90" }
+      - { series: rag_taking_questions, values: "1x90" }
+      - { series: 'rag_questions_total{state="answered"}', values: "0+9x90" }
+      - { series: 'rag_questions_total{state="abstained"}', values: "0+1x90" }
+      - { series: 'rag_questions_total{state="failed"}', values: "0x90" }
+      - { series: 'rag_question_wait_seconds_bucket{le="10"}', values: "0+10x90" }
+      - { series: 'rag_question_wait_seconds_bucket{le="+Inf"}', values: "0+10x90" }
+      - { series: rag_cost_total, values: "0+0.01x90" }
+    alert_rule_test:
+      - { eval_time: 80m, alertname: ManyServerErrors, exp_alerts: [] }
+      - { eval_time: 80m, alertname: NoTelemetryFromTheGateway, exp_alerts: [] }
+      - { eval_time: 80m, alertname: QuestionsAreRefused, exp_alerts: [] }
+      - { eval_time: 80m, alertname: ManyFailedQuestions, exp_alerts: [] }
+      - { eval_time: 80m, alertname: ManyQuestionsWithoutAnswer, exp_alerts: [] }
+      - { eval_time: 80m, alertname: QuestionsWaitTooLong, exp_alerts: [] }
+      - { eval_time: 80m, alertname: SpendingFast, exp_alerts: [] }
+  - name: everything goes wrong
+    interval: 1m
+    input_series:
+      - { series: 'envoy_cluster_upstream_rq_completed_total{envoy_cluster_name="api"}', values: "0+60x90" }
+      - { series: 'envoy_cluster_upstream_rq_xx_total{envoy_cluster_name="api", envoy_response_code_class="5"}', values: "0+6x90" }
+      - { series: rag_taking_questions, values: "0x90" }
+      - { series: 'rag_questions_total{state="answered"}', values: "0+5x90" }
+      - { series: 'rag_questions_total{state="abstained"}', values: "0+5x90" }
+      - { series: 'rag_questions_total{state="failed"}', values: "0+2x90" }
+      - { series: 'rag_question_wait_seconds_bucket{le="10"}', values: "0x90" }
+      - { series: 'rag_question_wait_seconds_bucket{le="60"}', values: "0+10x90" }
+      - { series: 'rag_question_wait_seconds_bucket{le="+Inf"}', values: "0+10x90" }
+      - { series: rag_cost_total, values: "0+0.02x90" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertstate="firing"})', eval_time: 80m, exp_samples: [{ labels: "{}", value: 6 }] }
+  - name: nothing reports
+    interval: 1m
+    input_series: []
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertstate="firing"})', eval_time: 80m, exp_samples: [{ labels: "{}", value: 2 }] }

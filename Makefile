@@ -25,6 +25,11 @@ up: ## Start the local environment at https://localhost:8443
 	scripts/local-credentials.sh
 	docker compose up -d --build --wait
 
+.PHONY: observe
+observe: ## Start it together with dashboards at http://localhost:3000
+	scripts/local-credentials.sh
+	docker compose -f compose.yaml -f compose.observability.yaml up -d --build --wait
+
 .PHONY: data
 data: ## Load the policies and the sales dataset into the local environment
 	docker compose run --rm --build ingest
@@ -35,10 +40,10 @@ assets: ## Copy the models and test questions out of the image definition
 
 .PHONY: down
 down: ## Stop the local environment and keep its data
-	docker compose down
+	docker compose -f compose.yaml -f compose.observability.yaml down
 
 .PHONY: test
-test: test-guard test-policy test-db test-knowledge test-agents test-api test-edge ## Run every test
+test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -75,6 +80,16 @@ test-edge: ## Test permissions and attacks through the whole environment
 .PHONY: verify-live
 verify-live: assets ## Measure the answers of real Claude. Costs money and needs a key
 	cd tests && uv run --locked python -m live.run
+
+.PHONY: test-telemetry
+test-telemetry: ## Follow one question through traces, logs, metrics and dashboards
+	docker compose build api agents
+	cd tests && uv run --locked pytest telemetry
+
+.PHONY: test-alerts
+test-alerts: ## Test that alerts sound when they should
+	docker compose -f compose.yaml -f compose.observability.yaml run --rm --no-deps --entrypoint promtool \
+		--workdir /etc/prometheus prometheus test rules alerts_test.yaml
 
 .PHONY: secrets
 secrets: ## Scan the full Git history for secrets (needs Docker)

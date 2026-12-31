@@ -1,0 +1,16 @@
+apiVersion: 1
+datasources:
+  - { name: Metrics, uid: metrics, type: prometheus, url: "http://prometheus:9090", isDefault: true }
+  - name: Traces
+    uid: traces
+    type: tempo
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2: { datasourceUid: logs, customQuery: true, query: '{service_name=~".+"} | trace_id="$${__trace.traceId}"' }
+  - name: Logs
+    uid: logs
+    type: loki
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - { name: Trace, matcherType: label, matcherRegex: trace_id, datasourceUid: traces, url: "$${__value.raw}" }

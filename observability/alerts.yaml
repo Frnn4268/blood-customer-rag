@@ -1,0 +1,47 @@
+# Shown in Prometheus and Grafana. Nobody is called yet: where to send alerts is the owner's decision.
+groups:
+  - name: service
+    rules:
+      - alert: ManyServerErrors
+        expr: |
+          sum(rate(envoy_cluster_upstream_rq_xx_total{envoy_cluster_name="api", envoy_response_code_class="5"}[5m]))
+            / sum(rate(envoy_cluster_upstream_rq_completed_total{envoy_cluster_name="api"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: More than 5% of the answers of the API are errors }
+      - alert: NoTelemetryFromTheGateway
+        expr: absent_over_time(envoy_cluster_upstream_rq_completed_total{envoy_cluster_name="api"}[10m])
+        labels: { severity: critical }
+        annotations: { summary: The gateway has reported nothing for 10 minutes }
+  - name: agents
+    rules:
+      - alert: QuestionsAreRefused
+        expr: max(rag_taking_questions) == 0 or absent(rag_taking_questions)
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: No agent takes questions, so the API answers 503
+          description: The key may be missing or refused, Claude may be down, or the money for today is spent.
+      - alert: ManyFailedQuestions
+        expr: |
+          sum(increase(rag_questions_total{state="failed"}[15m])) / sum(increase(rag_questions_total[15m])) > 0.1
+            and sum(increase(rag_questions_total[15m])) >= 10
+        labels: { severity: warning }
+        annotations: { summary: More than 10% of the questions fail }
+      - alert: ManyQuestionsWithoutAnswer
+        expr: |
+          sum(increase(rag_questions_total{state="abstained"}[1h])) / sum(increase(rag_questions_total[1h])) > 0.4
+            and sum(increase(rag_questions_total[1h])) >= 20
+        labels: { severity: warning }
+        annotations: { summary: The agents answer "I do not know" to more than 40% of the questions }
+      - alert: QuestionsWaitTooLong
+        expr: histogram_quantile(0.95, sum by (le) (rate(rag_question_wait_seconds_bucket[10m]))) > 30
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: 5% of the questions wait more than 30 seconds for an agent }
+  - name: money
+    rules:
+      - alert: SpendingFast
+        expr: sum(increase(rag_cost_total[1h])) > 1
+        labels: { severity: warning }
+        annotations: { summary: Claude cost more than 1 US dollar in the last hour }

@@ -11,6 +11,24 @@ overload_manager:
         "@type": type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig
         max_active_downstream_connections: 1000
 
+# Sent to the collector, so that no port has to be open for reading them. Without a collector they are dropped.
+stats_flush_interval: 10s
+stats_config:
+  stats_matcher:
+    inclusion_list:
+      patterns:
+        - { prefix: cluster.api. }
+        - { prefix: http.https. }
+        - { contains: http_local_rate_limit }
+stats_sinks:
+  - name: envoy.stat_sinks.open_telemetry
+    typed_config:
+      "@type": type.googleapis.com/envoy.extensions.stat_sinks.open_telemetry.v3.SinkConfig
+      grpc_service: { envoy_grpc: { cluster_name: collector } }
+      prefix: envoy
+      emit_tags_as_attributes: true
+      use_tag_extracted_name: true
+
 static_resources:
   listeners:
     - name: https
@@ -41,6 +59,21 @@ static_resources:
                 request_headers_timeout: 5s
                 request_timeout: 10s
                 stream_idle_timeout: 30s
+                # A client could otherwise choose the trace, and mix its requests with those of others.
+                early_header_mutation_extensions:
+                  - name: envoy.http.early_header_mutation.header_mutation
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.http.early_header_mutation.header_mutation.v3.HeaderMutation
+                      mutations: [{ remove: traceparent }, { remove: tracestate }, { remove: baggage }]
+                tracing:
+                  spawn_upstream_span: true
+                  max_path_tag_length: 100
+                  provider:
+                    name: envoy.tracers.opentelemetry
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.config.trace.v3.OpenTelemetryConfig
+                      grpc_service: { envoy_grpc: { cluster_name: collector }, timeout: 1s }
+                      service_name: gateway
                 common_http_protocol_options:
                   idle_timeout: 60s
                   max_headers_count: 50
@@ -58,6 +91,7 @@ static_resources:
                         json_format:
                           time: "%START_TIME%"
                           request_id: "%REQ(X-REQUEST-ID)%"
+                          trace_id: "%TRACE_ID%"
                           method: "%REQ(:METHOD)%"
                           path: "%PATH(NQ):200%"
                           status: "%RESPONSE_CODE%"
@@ -218,3 +252,14 @@ static_resources:
         cluster_name: policy
         endpoints:
           [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: policy, port_value: 9191 } } } }] }]
+    - name: collector
+      type: STRICT_DNS
+      connect_timeout: 0.5s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: collector
+        endpoints:
+          [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: collector, port_value: 4317 } } } }] }]

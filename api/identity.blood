@@ -8,6 +8,7 @@ struct Identity {
     /// Empty unless the token belongs to a customer.
     customer_id: str,
     trace_id: Option<str>,
+    span_id: Option<str>,
 }
 
 fn Identity.from_request(req: http.Request, trace: Option<std.log.SpanContext>) -> Option<Identity> {
@@ -21,5 +22,9 @@ fn Identity.from_request(req: http.Request, trace: Option<std.log.SpanContext>) 
         .Some(span) => .Some(span.trace_id.to_hex()),
         .None => .None,
     }
-    .Some(Identity { subject, role, customer_id, trace_id })
+    let span_id: Option<str> = match trace {
+        .Some(span) => .Some(span.span_id.to_hex()),
+        .None => .None,
+    }
+    .Some(Identity { subject, role, customer_id, trace_id, span_id })
 }

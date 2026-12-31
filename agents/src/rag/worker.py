@@ -17,9 +17,10 @@ from pathlib import Path
 
 import anthropic
 import psycopg
+from opentelemetry.trace import Span
 from psycopg.types.json import Jsonb
 
-from rag import graph, prompts
+from rag import graph, prompts, telemetry
 from rag.answering import Finder, Outcome, Question, Related, Team
 from rag.claude import JUDGE, ROUTER, WRITER, Budget, Call, Claude, Unavailable
 from rag.database import Caller, acting_for, connect
@@ -47,6 +48,8 @@ class Job:
     question: str
     trace_id: str | None
     attempts: int
+    span_id: str | None = None
+    waited: float = 0
 
     @property
     def caller(self) -> Caller:
@@ -59,7 +62,8 @@ def claim(connection: psycopg.Connection) -> Job | None:
         "UPDATE chat.questions SET state = 'running', attempts = attempts + 1, lease_until = now() + %s::interval"
         " WHERE id = (SELECT id FROM chat.questions WHERE state = 'queued'"
         " OR (state = 'running' AND lease_until < now()) ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)"
-        " RETURNING id::text, subject, role, customer_id, question, trace_id, attempts",
+        " RETURNING id::text, subject, role, customer_id, question, trace_id, attempts, span_id,"
+        " extract(epoch FROM clock_timestamp() - created_at)::float",
         (LEASE,),
     ).fetchone()
     return Job(*row) if row else None
@@ -162,20 +166,27 @@ class Worker:
         job = claim(connection)
         if job is None:
             return False
+        with telemetry.continuing(job.trace_id, job.span_id, "answer question") as span:
+            self._finish(connection, job, span)
+        return True
+
+    def _finish(self, connection: psycopg.Connection, job: Job, span: Span) -> None:
         started = time.monotonic()
         calls: list[Call] = []
         state, outcome = "failed", Outcome("abstained", reason="gave up after repeated failures")
         if job.attempts <= MAX_ATTEMPTS:
             state, outcome = self._answer(connection, job, calls)
         stored = finish(connection, job, state, outcome, calls)
+        # What follows the colon can quote the customer's data.
+        reason = outcome.reason.split(":")[0]
+        seconds = time.monotonic() - started
+        telemetry.finished(span, state, reason, job.waited, seconds)
         log(
             "info", "question finished", question=job.id, trace_id=job.trace_id, role=job.role, state=state,
-            # What follows the colon can quote the customer's data.
-            reason=outcome.reason.split(":")[0], stored=stored, attempts=job.attempts, calls=len(calls),
+            reason=reason, stored=stored, attempts=job.attempts, calls=len(calls),
             cost_usd=sum((call.cost_usd for call in calls), Decimal(0)),
-            milliseconds=round((time.monotonic() - started) * 1000),
+            milliseconds=round(seconds * 1000),
         )  # fmt: skip
-        return True
 
     def _answer(self, connection: psycopg.Connection, job: Job, calls: list[Call]) -> tuple[str, Outcome]:
         def reading() -> AbstractContextManager[psycopg.Cursor]:
@@ -245,8 +256,10 @@ def main() -> None:
         daily_usd=Decimal(os.environ.get("DAILY_BUDGET_USD", "5")),
     )
     worker.stopping = stop
+    send_the_rest = telemetry.start(worker.ready.is_set)
     log("info", "started")
     worker.run(int(os.environ.get("PARALLEL_QUESTIONS", "2")))
+    send_the_rest()
     log("info", "stopped")
 
 

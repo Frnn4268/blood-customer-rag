@@ -1,0 +1,55 @@
+# Receives everything that the services report and passes it on. It keeps nothing.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: "0.0.0.0:4317" }
+      http: { endpoint: "0.0.0.0:4318" }
+  # Docker sends the output of the containers here.
+  fluent_forward: { endpoint: "0.0.0.0:24224" }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_percentage: 80, spike_limit_percentage: 20 }
+  # The health check of the database has no login, and PostgreSQL reports each try as an error.
+  filter/logs:
+    error_mode: ignore
+    logs: { log_record: ['IsMatch(body, "no pg_hba.conf entry for host .127[.]0[.]0[.]1")'] }
+  # The name of the container becomes the service, and a JSON line becomes fields, such as its trace.
+  transform/logs:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(resource.attributes["service.name"], attributes["com.docker.compose.service"])
+          - merge_maps(cache, ParseJSON(body), "upsert") where IsMatch(body, "^\\{")
+          - set(attributes["trace_id"], cache["trace_id"]) where cache["trace_id"] != nil
+          - set(trace_id.string, cache["trace_id"]) where cache["trace_id"] != nil
+          - set(severity_text, cache["level"]) where cache["level"] != nil
+          - keep_keys(attributes, ["trace_id"])
+  # One series for each container would never end. The name of the service is enough.
+  resource/metrics:
+    attributes:
+      - { key: service.instance.id, action: delete }
+
+exporters:
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls: { insecure: true }
+    sending_queue: { batch: { flush_timeout: 1s } }
+  otlp_http/prometheus:
+    endpoint: http://prometheus:9090/api/v1/otlp
+    sending_queue: { batch: { flush_timeout: 1s } }
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue: { batch: { flush_timeout: 1s } }
+
+extensions:
+  health_check: { endpoint: "0.0.0.0:13133" }
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics: { level: none }
+  pipelines:
+    traces: { receivers: [otlp], processors: [memory_limiter], exporters: [otlp_grpc/tempo] }
+    metrics: { receivers: [otlp], processors: [memory_limiter, resource/metrics], exporters: [otlp_http/prometheus] }
+    logs: { receivers: [fluent_forward], processors: [memory_limiter, filter/logs, transform/logs], exporters: [otlp_http/loki] }
