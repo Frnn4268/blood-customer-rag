@@ -6,6 +6,6 @@ select = ["A", "ARG", "B", "C4", "E", "F", "I", "PT", "RET", "RUF", "S", "SIM", 
 
 [lint.per-file-ignores]
 # Tests assert, run fixed commands and use seeded randomness on purpose.
-"tests/**" = ["S101", "S311", "S603", "S607"]
+"tests/**" = ["S101", "S311", "S603", "S607", "S608"]
 # The guard is tested with the standard library, so it needs nothing installed.
 ".claude/hooks/test_*.py" = ["PT009", "S603"]

@@ -10,7 +10,8 @@ import time
 
 import httpx
 import pytest
-from conftest import Stack, docker, eventually
+from conftest import Stack
+from containers import docker, eventually
 
 HOST = b"Host: x\r\n"
 POST = b"POST /health/ready HTTP/1.1\r\n" + HOST

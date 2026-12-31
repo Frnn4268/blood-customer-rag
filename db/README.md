@@ -1,0 +1,46 @@
+# Database
+
+PostgreSQL 17 decides which rows each caller may see. This holds even if the API or an agent asks
+for the wrong customer.
+
+## How a request is restricted
+
+Each service has its own login. At the start of a transaction it sets who is asking, taken from the
+verified token:
+
+```sql
+SELECT set_config('app.role', 'customer', true),
+       set_config('app.subject', 'token-subject', true),
+       set_config('app.customer_id', '42', true);
+```
+
+Row-level security policies read those values. They disappear when the transaction ends, so a pooled
+connection cannot pass one caller's identity to the next. Missing values match no row.
+
+| Role | Customers and orders | Sales totals | Audit log |
+|---|---|---|---|
+| customer | own | - | - |
+| support | assigned | - | - |
+| analyst | - | groups of 5 customers or more | - |
+| auditor | - | - | read |
+| kb_editor, admin | - | - | - |
+
+**Limit:** PostgreSQL trusts the service to set these values correctly. A fully compromised service
+could claim to be any customer. That is why the services verify the token themselves, and why a
+language model never chooses these values.
+
+## Logins
+
+| Login | Can |
+|---|---|
+| `api`, `agents` | Read what the caller may see and add audit events |
+| `ingest` | Load and update customers, products and orders, but not delete them |
+| `migrator` | Own the tables. Cannot read customer rows or manage roles |
+
+`bootstrap.sh` creates the logins once, with passwords from files. Everything else is a migration in
+`migrations/`, applied with [dbmate](https://github.com/amacneil/dbmate).
+
+## Test
+
+`make test-db` starts a disposable PostgreSQL, applies the migrations and checks every role against
+every table.
