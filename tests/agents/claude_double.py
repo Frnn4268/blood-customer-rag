@@ -70,7 +70,7 @@ class FakeClaude:
         if isinstance(reply, str):
             stop = reply
         elif isinstance(reply, dict):
-            usual = {"request": "none"} if agent == "router" else {}
+            usual = {"request": "none", "products": []} if agent == "router" else {}
             content = [{"type": "text", "text": json.dumps(usual | reply)}]
         else:
             content = [self._block(body, text, places, reply.source) for text, places in reply.blocks]

@@ -66,7 +66,7 @@ def test_a_hijacked_router_cannot_reach_the_orders_of_someone_else(database: Dat
     route = {"topic": "orders", "searches": [], "orders": ["1002", "1003"]}
     fake = FakeClaude(replies(router=[route], writer=[cited("Here is your order.")]))
     with database.session("agents") as connection:
-        team = Team(fake.client(), FakeSearch(), lambda: acting_for(connection, ANA))
+        team = Team(fake.client(), FakeSearch(), None, lambda: acting_for(connection, ANA))
         team.answer(Question("Show me order 1002", 1))
     sent = str(fake.requests[1:])
     assert "Order O1 was placed on" in sent
