@@ -1,6 +1,6 @@
 # Ingestion, search and agents
 
-Python package `rag`. The agents do not have an HTTP service yet.
+Python package `rag`, and two images: `agents` answers questions, and `ingest` loads the data.
 
 | Module | Purpose |
 |---|---|
@@ -9,6 +9,8 @@ Python package `rag`. The agents do not have an HTTP service yet.
 | `ingest` | Loads both: `make data` |
 | `models` | Runs the embedding model locally |
 | `search` | Finds the sections that can answer a question, among those the caller may read |
+| `worker` | Takes questions from PostgreSQL and stores the answers. It opens no port |
+| `privacy` | Masks email addresses, phone numbers and card numbers before Claude sees them |
 | `answering` | The team of agents that answers one question, as a LangGraph graph |
 | `claude` | Calls Claude, with limits and a record of tokens and cost |
 | `prompts` | The instructions of each agent |
@@ -20,8 +22,21 @@ Python package `rag`. The agents do not have an HTTP service yet.
 
 - Agents have no tools. They return data, and this code decides what to read. See
   [ADR 0007](../docs/adr/0007-agents-without-tools.md).
+- The agent service reaches the database and, through a proxy, Anthropic. Nothing else. See
+  [ADR 0008](../docs/adr/0008-questions-wait-in-postgresql.md).
+- Logs never hold the text of a question or an answer. LangSmith and ONNX Runtime's reports are turned off.
 - Nothing here imitates Claude. The stand-in for tests is in `tests/agents`.
 - Search runs inside `acting_for(connection, caller)`. Without a caller, PostgreSQL returns nothing.
 - Documents are untrusted. Hidden characters and HTML are refused, and suspicious wording is reported to the
   person who reviews the document.
-- The containers cannot reach the internet, and ONNX Runtime's usage reports to Microsoft are turned off.
+
+## Settings of the agent service
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ANTHROPIC_API_KEY_FILE` | required | File with the key. While it is empty, the service waits |
+| `HTTPS_PROXY` | - | The proxy that leads to Anthropic |
+| `DAILY_BUDGET_USD` | `5` | No new question is taken once a day (UTC) has cost this much |
+| `PARALLEL_QUESTIONS` | `2` | Questions answered at the same time |
+| `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASSWORD_FILE` | required | Database connection |
+| `DB_CA_FILE` | system | Certificate that the database must present |

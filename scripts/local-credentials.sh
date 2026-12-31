@@ -13,6 +13,8 @@ umask 022
 for name in postgres_admin db_migrator db_api db_agents db_ingest keycloak_admin; do
   [ -s "${name}_password" ] || openssl rand -hex 24 > "${name}_password"
 done
+# Compose needs a file to mount when the owner has not added a key.
+: > no_anthropic_api_key
 
 certificate() {
   [ -s "$1.crt" ] && return
