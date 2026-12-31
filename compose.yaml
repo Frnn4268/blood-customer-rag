@@ -1,0 +1,147 @@
+# The local environment. Only the gateway and the identity provider are reachable, and only from
+# this machine. Start it with `make up`.
+name: blood-customer-rag
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 100
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  gateway:
+    <<: *hardened
+    image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+    command: [-c, /etc/envoy/envoy.yaml, --log-level, warn, --concurrency, "2"]
+    ports: ["127.0.0.1:${GATEWAY_PORT:-8443}:8443"]
+    volumes: ["./deploy/compose/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    secrets: [gateway.crt, gateway.key]
+    networks: [front, policy, backend]
+    mem_limit: 256m
+    depends_on: [api, policy, identity]
+
+  policy:
+    <<: *hardened
+    image: openpolicyagent/opa:1.23.0-envoy-static@sha256:b6eb5f80d5328728838cda58083b72a144fe8782ca6d6b7d55d7436987a53a9b
+    command:
+      - run
+      - --server
+      - --disable-telemetry
+      - --addr=127.0.0.1:8181
+      - --set=plugins.envoy_ext_authz_grpc.addr=:9191
+      - --set=plugins.envoy_ext_authz_grpc.path=gateway/allow
+      - --ignore=*_test.rego
+      - /policies
+    volumes: ["./policies:/policies:ro"]
+    networks: [policy]
+    mem_limit: 128m
+
+  identity:
+    <<: *hardened
+    # shortcut: development mode with users kept in memory. Production needs its own database and TLS.
+    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    read_only: false # Development mode compiles its configuration at startup.
+    entrypoint: [/bin/bash, -c]
+    command:
+      - >-
+        KC_BOOTSTRAP_ADMIN_PASSWORD="$$(< /run/secrets/keycloak_admin_password)"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_DB: dev-mem
+      KC_HEALTH_ENABLED: "true"
+      # Tokens name this address as their issuer, whatever address was used to ask for them.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      JAVA_OPTS_KC_HEAP: -Xms64m -Xmx384m
+    ports: ["127.0.0.1:${IDENTITY_PORT:-8180}:8080"]
+    volumes: ["./deploy/compose/realm.json:/opt/keycloak/data/import/realm.json:ro"]
+    secrets: [keycloak_admin_password]
+    networks: [front]
+    mem_limit: 900m
+    pids_limit: 300
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
+      interval: 5s
+      timeout: 3s
+      retries: 40
+
+  api:
+    <<: *hardened
+    image: blood-customer-rag/api
+    build: api
+    environment:
+      DB_HOST: db
+      DB_USER: api
+      DB_NAME: app
+      DB_PASSWORD_FILE: /run/secrets/db_api_password
+    secrets: [db_api_password]
+    networks: [backend, data]
+    mem_limit: 128m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  migrate:
+    <<: *hardened
+    image: ghcr.io/amacneil/dbmate:2.39.0@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4
+    restart: "no"
+    entrypoint: [/bin/sh, -c]
+    command:
+      - >-
+        DATABASE_URL="postgres://migrator:$$(cat /run/secrets/db_migrator_password)@db:5432/app?sslmode=disable"
+        exec dbmate --no-dump-schema up
+    volumes: ["./db/migrations:/db/migrations:ro"]
+    secrets: [db_migrator_password]
+    networks: [data]
+    mem_limit: 64m
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    <<: *hardened
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    user: "999:999"
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    volumes:
+      - ./db/bootstrap.sh:/docker-entrypoint-initdb.d/bootstrap.sh:ro
+      - db-data:/var/lib/postgresql/data
+    tmpfs: ["/tmp", "/run/postgresql:uid=999,gid=999"]
+    secrets: [postgres_admin_password, db_migrator_password, db_api_password, db_agents_password, db_ingest_password]
+    networks: [data]
+    mem_limit: 512m
+    shm_size: 128m
+    healthcheck:
+      # Over TCP, because the server that runs the bootstrap script listens only on the socket.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, app]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+networks:
+  front:
+  policy: { internal: true }
+  # The API trusts the identity headers it receives, so only the gateway shares this network.
+  backend: { internal: true }
+  data: { internal: true }
+
+volumes:
+  db-data:
+
+secrets:
+  gateway.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.crt" }
+  gateway.key: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.key" }
+  postgres_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/postgres_admin_password" }
+  db_migrator_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_migrator_password" }
+  db_api_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_api_password" }
+  db_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_agents_password" }
+  db_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_ingest_password" }
+  keycloak_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/keycloak_admin_password" }
