@@ -28,6 +28,12 @@ CREATE ROLE api LOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 80 PASSWORD :'api
 CREATE ROLE agents LOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 80 PASSWORD :'agents_password' IN ROLE agents_access;
 CREATE ROLE ingest LOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD :'ingest_password' IN ROLE ingest_access;
 
+-- These limits live here because PgBouncer does not pass on settings sent by a client. The API gives
+-- up after 5 seconds, so PostgreSQL has to stop first.
+ALTER ROLE api SET statement_timeout = '3s';
+ALTER ROLE api SET idle_in_transaction_session_timeout = '5s';
+ALTER ROLE api SET timezone = 'UTC';
+
 CREATE DATABASE app OWNER migrator;
 REVOKE ALL ON DATABASE app FROM PUBLIC;
 GRANT CONNECT ON DATABASE app TO api, agents, ingest;
