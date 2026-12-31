@@ -77,10 +77,11 @@ paths:
     post:
       tags: [Questions]
       operationId: askQuestion
-      summary: Ask a question about the shop's policies or this customer's orders
+      summary: Ask about the shop's policies, this customer's orders or what to buy
       description: |
         The answer takes seconds to minutes. Read it from the address in `Location` until its `state` is
         `answered`, `abstained` or `failed`. A person can ask 20 questions an hour, 3 at a time.
+        A question can refer to the last three that the same person asked about this customer, for 30 minutes.
       parameters:
         - $ref: "#/components/parameters/CustomerId"
       requestBody:
