@@ -26,8 +26,8 @@ flowchart LR
   C[Claude API]
   U -->|1 untrusted request| E
   E -->|2 verified identity| B
-  B -->|3 question + user token| A
-  A -->|4 scoped queries| D
+  B -->|3 question and who asked| D
+  A -->|4 takes questions, scoped queries| D
   A -->|5 masked content| C
   C -->|6 untrusted output| A
 ```
@@ -39,13 +39,13 @@ Documents and model output are untrusted even though they arrive from inside the
 | ID | Threat (STRIDE) | Control | Status | Proof |
 |---|---|---|---|---|
 | T1 | Forged identity (S) | Signature check at Envoy; client identity headers removed | Active | `Edge` job |
-| T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Networks active; agents planned, phase 3 | `Edge` job |
+| T2 | Direct call to Blood or the agents (S) | Isolated networks; the agents open no port | Active | `Edge` job |
 | T3 | Reading another customer's data (I) | Identity from the token; row-level security | Active | `Database`, `API` and `Edge` jobs |
 | T4 | Privilege escalation through roles (E) | Deny by default; roles only an administrator can change | Active | `Test` and `Edge` jobs |
-| T5 | Prompt injection by users or documents (T, E) | Agents without tools; reading is done by fixed queries as the caller | Active in the package; service planned, phase 3 | `Agents` job |
+| T5 | Prompt injection by users or documents (T, E) | Agents without tools; reading is done by fixed queries as the caller | Active | `Agents` job |
 | T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Active for documents; memory planned, phase 3 | `Knowledge` and `Database` jobs |
-| T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; masked logs | Output checks active; masked logs planned, phase 4 | `Agents` job |
-| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Active for each question; budgets per user planned, phase 3 | `Edge` and `Agents` jobs |
+| T7 | Data leaving through model output (I) | Output checks; no links, HTML or images; one outbound destination; no text in logs | Active | `Agents` and `Edge` jobs |
+| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Active for each question, person and day | `Edge`, `API` and `Agents` jobs |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
@@ -53,7 +53,11 @@ Documents and model output are untrusted even though they arrive from inside the
 ## Accepted risks
 
 - **PostgreSQL trusts the service to say who is asking.** A fully compromised service could claim to
-  be any customer. Services verify the token themselves, and a model never chooses these values.
+  be any customer. A model never chooses these values.
+- **The agent service can read every question that is waiting.** It has to. Finished ones are visible only while
+  it acts for the person who asked.
+- **Anthropic receives questions, orders and policies.** Names inside a question are not masked, because no
+  pattern finds them reliably. Opus 5.6 requires that Anthropic keeps the data for 30 days.
 - **The audit log can be altered by a PostgreSQL superuser.** No service has that login. A copy
   outside the database is planned for phase 4.
 - **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet

@@ -9,8 +9,8 @@ public API written in Blood, runnable on one laptop and described for AWS.
 
 - Nothing is deployed to a real AWS account.
 - The product calls the real Claude API. It contains no simulated model and no demo mode.
-- The API key is supplied later by the owner. Until then the platform starts, reports
-  `not ready: llm_credentials_missing`, and question endpoints return 503. Everything else works.
+- The API key is supplied later by the owner. Until then the platform starts and question endpoints
+  return 503. Everything else works.
 - Automated tests replace Claude at the HTTP boundary, only inside `tests/`. That is standard
   practice: CI must be free, repeatable and able to simulate a compromised model.
 - All code and documentation are in English. The assistant answers in the user's language.
@@ -31,14 +31,12 @@ flowchart LR
   U[Client] -->|HTTPS + JWT| E[Envoy gateway]
   E --> B[Blood API]
   E --> O[OPA policies]
-  B --> A[Agent service - LangGraph]
+  A[Agent service - LangGraph]
   B --> P[(PostgreSQL + pgvector)]
-  A --> O
-  A --> P
+  A -->|takes questions| P
   A --> G[(FalkorDB graph)]
-  A --> V[(Valkey)]
-  E --> V
-  A -->|HTTPS| L[Claude API]
+  E --> V[(Valkey)]
+  A -->|HTTPS| X[Egress proxy] --> L[Claude API]
   S[AWS Secrets Manager] -. API key .-> A
   K[Keycloak] -. signing keys .-> E
   B & A & E -. OpenTelemetry .-> C[Collector] --> M[Prometheus, Tempo, Loki, Grafana]
@@ -48,21 +46,23 @@ flowchart LR
 | Component | Owns | Reason |
 |---|---|---|
 | Envoy | TLS, JWT signature checks, asking OPA, rate and size limits | Audited code does the cryptography that Blood's unaudited libraries should not |
-| Blood API | Public REST and SSE API, OpenAPI/Swagger, permissions, customer queries, usage API, audit | The backend language chosen for the project |
+| Blood API | Public REST API, OpenAPI/Swagger, permissions, customer queries, usage API, audit | The backend language chosen for the project |
 | Agent service | LangGraph orchestration, retrieval, model calls | LangGraph does not exist for Blood |
-| OPA | One permission policy, used by Envoy and the agents | One source of truth, testable on its own |
-| PostgreSQL | Documents, vectors, full text, customers, orders, checkpoints, usage ledger, audit | One durable store with row-level security |
+| OPA | One permission policy, asked by Envoy | One source of truth, testable on its own |
+| Egress proxy | The agents' only way out, to Anthropic alone | A hijacked agent service cannot send data elsewhere |
+| PostgreSQL | Documents, vectors, customers, orders, waiting questions, usage ledger, audit | One durable store with row-level security |
 | FalkorDB | Customer-product graph and conversation memory with validity dates | RDS does not list Apache AGE |
-| Valkey | Rate limits, token budgets, short-lived cache | Envoy's global rate limit needs a Redis-compatible store |
+| Valkey | Rate limits shared by several gateways | Envoy's global rate limit needs a Redis-compatible store |
 
-Blood talks to PostgreSQL through a local PgBouncer that handles TLS to the database.
+Blood talks to PostgreSQL through a local PgBouncer that handles TLS to the database. Blood and the agents
+share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
 
 ### Decisions that differ from earlier ideas
 
 - **No Graphiti.** It needs an LLM to extract every fact, so it could not be tested here. The
   graph is built from structured purchase data; conversation memory sits behind a port.
 - **No semantic cache by default.** Published attacks poison similarity-based caches and leak
-  answers across users. We cache exact matches, scoped by user and permission version.
+  answers across users.
 - **No code obfuscation.** See section 6.
 - **No Langfuse.** Its documented minimums exceed this machine. Phoenix is an optional profile.
 
@@ -120,13 +120,13 @@ fixed, parameterized queries and never write SQL.
 
 ## 4. Access control
 
-Deny by default, enforced independently at three layers: OPA decides whether a role may use a route,
-agent tools have an allow-list per role, and PostgreSQL decides which rows each caller sees. See
+Deny by default, enforced independently at two layers: OPA decides whether a role may use a route, and
+PostgreSQL decides which rows each caller sees. Agents have no tools that could need a list. See
 [ADR 0005](adr/0005-permissions-at-the-gateway.md).
 
 | Permission | customer | support | analyst | kb_editor | auditor | admin |
 |---|---|---|---|---|---|---|
-| Ask questions | own data | assigned customers | aggregates | documents | - | - |
+| Ask questions | own data | assigned customers | - | - | - | - |
 | Read customer records | own | assigned | masked | - | - | - |
 | Approve agent actions | - | yes | - | - | - | - |
 | Manage documents | - | - | - | yes | - | - |
@@ -134,8 +134,7 @@ agent tools have an allow-list per role, and PostgreSQL decides which rows each 
 | Read audit log | - | - | - | - | yes | - |
 | Manage roles and limits | - | - | - | - | - | yes |
 
-Admins do not get customer data implicitly. The agent service verifies the user's token again
-instead of trusting headers.
+Admins do not get customer data implicitly.
 
 ## 5. Observability
 

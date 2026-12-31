@@ -9,5 +9,6 @@
 | [0005](0005-permissions-at-the-gateway.md) | Permissions are checked at the gateway and in the database | Accepted |
 | [0006](0006-search-by-meaning.md) | Search uses one vector per section and nothing else | Accepted |
 | [0007](0007-agents-without-tools.md) | A fixed team of agents without tools | Accepted |
+| [0008](0008-questions-wait-in-postgresql.md) | Questions wait in PostgreSQL, and the agents open no port | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.
