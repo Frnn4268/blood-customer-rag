@@ -68,7 +68,8 @@ def test_incomplete_or_malformed_identity_is_refused(service: Stack, path: str, 
     "path",
     ["/v1/customers/abc", "/v1/customers/0", "/v1/customers/-1", "/v1/customers/99999999999999999999",
      "/v1/customers/1/orders?limit=0", "/v1/customers/1/orders?limit=101", "/v1/customers/1/orders?limit=x",
-     "/v1/customers/1/orders?limit=1&limit=2", "/v1/customers/1/orders?after=%ff"],
+     "/v1/customers/1/orders?limit=1&limit=2", "/v1/customers/1/orders?after=%ff",
+     "/v1/orders/" + "0" * 41, "/v1/customers/1/orders?after=" + "0" * 41, "/v1/orders/O%201", "/v1/orders/%C3%B1"],
 )  # fmt: skip
 def test_invalid_input_is_a_client_error(service: Stack, path: str):
     assert service.get(path, **CUSTOMER_1).status_code == 400

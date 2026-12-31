@@ -51,7 +51,7 @@ paths:
         - name: after
           in: query
           description: The `id` of the last order on the previous page
-          schema: { type: string, minLength: 1, maxLength: 40 }
+          schema: { $ref: "#/components/schemas/OrderId" }
       responses:
         "200":
           description: One page of orders
@@ -79,7 +79,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: { type: string, minLength: 1, maxLength: 40 }
+          schema: { $ref: "#/components/schemas/OrderId" }
           example: "536365"
       responses:
         "200":
@@ -213,6 +213,9 @@ components:
         full_name: { type: string }
         email: { type: string }
         country: { type: string }
+    OrderId:
+      type: string
+      pattern: ^[A-Za-z0-9-]{1,40}$
     Money:
       type: string
       description: A decimal number as text, because JSON numbers lose precision
@@ -223,7 +226,7 @@ components:
       additionalProperties: false
       required: [id, placed_at, cancelled, total]
       properties:
-        id: { type: string }
+        id: { $ref: "#/components/schemas/OrderId" }
         placed_at: { type: string, format: date-time }
         cancelled: { type: boolean }
         total: { $ref: "#/components/schemas/Money" }
@@ -232,7 +235,7 @@ components:
       additionalProperties: false
       required: [id, placed_at, cancelled, total, items]
       properties:
-        id: { type: string }
+        id: { $ref: "#/components/schemas/OrderId" }
         placed_at: { type: string, format: date-time }
         cancelled: { type: boolean }
         total: { $ref: "#/components/schemas/Money" }

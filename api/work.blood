@@ -28,6 +28,16 @@ priv fn id_param(req: http.Request) -> i64 fails { std.Malformed } {
     id
 }
 
+/// Refuses anything that cannot be an order id. The id is also written to the audit log, where an
+/// oversized value would fail and hide the attempt.
+priv fn order_id(raw: str) -> str fails { std.Malformed } {
+    if raw.is_empty() || raw.len() > 40 { fail std.Malformed { at: 0 } }
+    for b in std.bytes.of_str(raw) {
+        if !(std.text.is_ascii_alnum(b) || b == '-') { fail std.Malformed { at: 0 } }
+    }
+    raw.clone()
+}
+
 priv fn found<T: std.Json>(value: Option<T>) -> http.Response {
     match value {
         .Some(body) => http.Response.json(200, body),
@@ -53,12 +63,16 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
             CUSTOMER => found(find_customer(who, id_param(req)?)?),
             CUSTOMER_ORDERS => {
                 let page = http.parse_query<OrdersQuery>(query)?
-                match list_orders(who, id_param(req)?, page.after, page_size(page.limit)?)? {
+                let after: Option<str> = match page.after {
+                    .Some(id) => .Some(order_id(id)?),
+                    .None => .None,
+                }
+                match list_orders(who, id_param(req)?, after, page_size(page.limit)?)? {
                     .Some(items) => http.Response.json(200, Page<Order> { items }),
                     .None => http.Response.status_problem(404),
                 }
             },
-            ORDER => found(find_order(who, req.param(0) ?? "")?),
+            ORDER => found(find_order(who, order_id(req.param(0) ?? "")?)?),
             SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
             AUDIT_EVENTS => {
                 let page = http.parse_query<AuditQuery>(query)?
