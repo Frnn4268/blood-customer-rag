@@ -43,7 +43,7 @@ Documents and model output are untrusted even though they arrive from inside the
 | T3 | Reading another customer's data (I) | Identity from the token; row-level security | Active | `Database`, `API` and `Edge` jobs |
 | T4 | Privilege escalation through roles (E) | Deny by default; roles only an administrator can change | Active | `Test` and `Edge` jobs |
 | T5 | Prompt injection by users or documents (T, E) | Separation of powers between agents | Planned, phase 3 | - |
-| T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Planned, phases 2-3 | - |
+| T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Active for documents; memory planned, phase 3 | `Knowledge` and `Database` jobs |
 | T7 | Data leaving through model output (I) | Output checks; no remote content; masked logs | Planned, phase 3 | - |
 | T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Rate limits active; the rest planned, phase 3 | `Edge` job |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
@@ -62,6 +62,8 @@ Documents and model output are untrusted even though they arrive from inside the
   encrypted. From PgBouncer to PostgreSQL, TLS with a verified certificate is required.
 - **The API trusts identity headers from its network.** It cannot check a signature itself, because
   Blood's cryptography is unaudited. Only the gateway shares that network.
+- **Whoever can change this repository can change the bundled policies.** Pull requests are the review.
+- **The check for suspicious wording is easy to avoid.** It only guides the reviewer of a document.
 - **Rate limits count per gateway.** Two gateways allow twice as much. Phase 6 needs a shared count.
 - **A revoked token works until it expires,** which takes at most 5 minutes.
 - **Prompt injection will sometimes succeed.** We rely on limiting its consequences.
