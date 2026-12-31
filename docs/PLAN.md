@@ -30,7 +30,7 @@ public API written in Blood, runnable on one laptop and described for AWS.
 flowchart LR
   U[Client] -->|HTTPS + JWT| E[Envoy gateway]
   E --> B[Blood API]
-  B --> O[OPA policies]
+  E --> O[OPA policies]
   B --> A[Agent service - LangGraph]
   B --> P[(PostgreSQL + pgvector)]
   A --> O
@@ -47,10 +47,10 @@ flowchart LR
 
 | Component | Owns | Reason |
 |---|---|---|
-| Envoy | TLS, JWT signature checks, coarse scopes, rate and size limits | Audited code does the cryptography that Blood's unaudited libraries should not |
+| Envoy | TLS, JWT signature checks, asking OPA, rate and size limits | Audited code does the cryptography that Blood's unaudited libraries should not |
 | Blood API | Public REST and SSE API, OpenAPI/Swagger, permissions, customer queries, usage API, audit | The backend language chosen for the project |
 | Agent service | LangGraph orchestration, retrieval, model calls | LangGraph does not exist for Blood |
-| OPA | One permission policy used by both services | One source of truth, testable on its own |
+| OPA | One permission policy, used by Envoy and the agents | One source of truth, testable on its own |
 | PostgreSQL | Documents, vectors, full text, customers, orders, checkpoints, usage ledger, audit | One durable store with row-level security |
 | FalkorDB | Customer-product graph and conversation memory with validity dates | RDS does not list Apache AGE |
 | Valkey | Rate limits, token budgets, short-lived cache | Envoy's global rate limit needs a Redis-compatible store |
@@ -135,8 +135,9 @@ fixed, parameterized queries and never write SQL.
 
 ## 4. Access control
 
-Deny by default, enforced independently at four layers: Envoy (scopes), Blood and agents (OPA),
-agent tools (allow-list per role), PostgreSQL (row-level security and one database role per service).
+Deny by default, enforced independently at three layers: OPA decides whether a role may use a route,
+agent tools have an allow-list per role, and PostgreSQL decides which rows each caller sees. See
+[ADR 0005](adr/0005-permissions-at-the-gateway.md).
 
 | Permission | customer | support | analyst | kb_editor | auditor | admin |
 |---|---|---|---|---|---|---|
@@ -148,7 +149,7 @@ agent tools (allow-list per role), PostgreSQL (row-level security and one databa
 | Read audit log | - | - | - | - | yes | - |
 | Manage roles and limits | - | - | - | - | - | yes |
 
-Admins do not get customer data implicitly. The internal service verifies the user's token again
+Admins do not get customer data implicitly. The agent service verifies the user's token again
 instead of trusting headers.
 
 ## 5. Observability

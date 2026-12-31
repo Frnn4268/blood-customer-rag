@@ -15,8 +15,9 @@ tests check every answer against it.
 
 ## How a request is protected
 
-1. Envoy verifies the token and writes the caller's identity into `x-auth-*` headers. **Envoy is not
-   built yet, so for now the API trusts whoever can reach it. Do not expose it.**
+1. Envoy verifies the token, asks OPA whether the role may use the route, and writes the caller's
+   identity into `x-auth-*` headers. The API trusts those headers, so it must never be reachable
+   without Envoy.
 2. The API opens a transaction and tells PostgreSQL who is asking.
 3. PostgreSQL returns only the rows that caller may see. See [db](../db/README.md).
 4. The read is recorded in the audit log, in the same transaction. If that fails, no data is returned.

@@ -28,5 +28,20 @@ on LangGraph, and answers come from Claude.
 | 7. Terraform and release pipeline | Planned |
 | 8. Documentation review | Planned |
 
+## Run it locally
+
+You need Docker with 5 GB of memory, [uv](https://docs.astral.sh/uv/) and OpenSSL.
+
+```sh
+make up
+TOKEN=$(cd tests && uv run identity.py analyst)
+curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
+  https://localhost:8443/v1/reports/sales-by-country
+```
+
+The answer is an empty list, because loading the data arrives in phase 2. `make down` stops everything.
+`make up` creates its own passwords and certificate in `.local/`. They are not secrets worth
+protecting, and Git ignores them.
+
 Read next: [plan](docs/PLAN.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
 [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).

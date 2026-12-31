@@ -38,14 +38,14 @@ Documents and model output are untrusted even though they arrive from inside the
 
 | ID | Threat (STRIDE) | Control | Status | Proof |
 |---|---|---|---|---|
-| T1 | Forged identity (S) | Signature check at Envoy; client identity headers removed | Planned, phase 1 | - |
-| T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Planned, phase 1 | - |
-| T3 | Reading another customer's data (I) | Identity from the token; row-level security | Row-level security active; token planned, phase 1 | `Database` and `API` jobs |
-| T4 | Privilege escalation through roles (E) | Deny by default; full permission matrix | Planned, phase 1 | - |
+| T1 | Forged identity (S) | Signature check at Envoy; client identity headers removed | Active | `Edge` job |
+| T2 | Direct call to Blood or the agents (S) | Isolated networks; token verified again by the agents | Networks active; agents planned, phase 3 | `Edge` job |
+| T3 | Reading another customer's data (I) | Identity from the token; row-level security | Active | `Database`, `API` and `Edge` jobs |
+| T4 | Privilege escalation through roles (E) | Deny by default; roles only an administrator can change | Active | `Test` and `Edge` jobs |
 | T5 | Prompt injection by users or documents (T, E) | Separation of powers between agents | Planned, phase 3 | - |
 | T6 | Poisoned document or memory (T) | Provenance, review state, quarantine, expiry | Planned, phases 2-3 | - |
 | T7 | Data leaving through model output (I) | Output checks; no remote content; masked logs | Planned, phase 3 | - |
-| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Planned, phases 1-3 | - |
+| T8 | Unbounded cost or load (D) | Rate limits, budgets, loop limits | Rate limits active; the rest planned, phase 3 | `Edge` job |
 | T9 | Denied or altered actions (R) | Append-only audit log, written with each read | Active | `Database` and `API` jobs |
 | T10 | Leaked credential (I) | History scan, push protection, Secrets Manager | Active for Git | `Secret scan` job |
 | T11 | Compromised dependency or workflow (T) | Pinned commits and digests, 14-day cooldown, read-only tokens | Active for workflows | `Lint` job (zizmor) |
@@ -59,5 +59,9 @@ Documents and model output are untrusted even though they arrive from inside the
 - **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet
   access or model credentials.
 - **Unaudited password authentication** between Blood and its local PgBouncer.
+- **The API trusts identity headers from its network.** It cannot check a signature itself, because
+  Blood's cryptography is unaudited. Only the gateway shares that network.
+- **Rate limits count per gateway.** Two gateways allow twice as much. Phase 6 needs a shared count.
+- **A revoked token works until it expires,** which takes at most 5 minutes.
 - **Prompt injection will sometimes succeed.** We rely on limiting its consequences.
 - **One maintainer.** Reviews are not independent. An external review is required before production.
