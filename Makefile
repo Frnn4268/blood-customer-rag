@@ -49,7 +49,7 @@ down: ## Stop the local environment and keep its data
 	docker compose -f compose.yaml -f compose.observability.yaml -f compose.reports.yaml down
 
 .PHONY: test
-test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry test-reports test-chart test-cluster ## Run every test
+test: test-guard test-policy test-alerts test-db test-knowledge test-agents test-api test-edge test-telemetry test-reports test-chart test-cluster test-scan ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -111,6 +111,11 @@ test-cluster: ## Install the chart in a disposable local cluster
 	docker compose build api agents
 	docker compose --profile data build ingest
 	cd tests && uv run --locked pytest cluster
+
+.PHONY: test-scan
+test-scan: ## Attack the API with OWASP ZAP, and load it with k6
+	docker compose build api agents
+	cd tests && uv run --locked pytest scan
 
 .PHONY: secrets
 secrets: ## Scan the full Git history for secrets (needs Docker)

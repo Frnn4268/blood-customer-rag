@@ -166,7 +166,7 @@ Admins do not get customer data implicitly.
 | Unsafe output | LLM10, ASI05 | - | Typed output, escaping, no code execution | Schema fuzzing |
 | Cascading failures | ASI07, ASI08 | - | Verified service identity, timeouts, circuit breakers | Fault injection |
 
-OWASP API Security Top 10 is mapped in the threat model, and ZAP scans the API from its OpenAPI file.
+The OWASP API Security Top 10 is mapped in the [threat model](security/threat-model.md), and ZAP scans the API from its OpenAPI file.
 
 **Obfuscation:** rejected. It makes review and maintenance harder, and does not reliably stop AI
 analysis. This is a public repository, so security never depends on the code staying hidden: it
