@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 from conftest import Edge
+from containers import eventually
 from test_permissions import CALLERS
 
 QUESTION = {"question": "How long do I have to return a lamp?"}
@@ -30,7 +31,7 @@ def agents_with_a_key(edge: Edge):
 
 def test_without_a_key_every_question_is_refused(edge: Edge, tokens: dict[str, str]):
     assert ask(edge, tokens["customer-1"]).status_code == 503
-    assert "no Anthropic API key" in edge.compose("logs", "agents")
+    assert eventually(lambda: "no Anthropic API key" in edge.compose("logs", "agents"))
 
 
 @pytest.mark.usefixtures("agents_with_a_key")
