@@ -20,9 +20,9 @@ services:
     ports: ["127.0.0.1:${GATEWAY_PORT:-8443}:8443"]
     volumes: ["./deploy/compose/envoy.yaml:/etc/envoy/envoy.yaml:ro"]
     secrets: [gateway.crt, gateway.key]
-    networks: [front, policy, backend]
+    networks: [front, policy, backend, docs]
     mem_limit: 256m
-    depends_on: [api, policy, identity]
+    depends_on: [api, policy, identity, docs]
 
   policy:
     <<: *hardened
@@ -74,20 +74,55 @@ services:
       timeout: 3s
       retries: 40
 
+  docs:
+    <<: *hardened
+    image: swaggerapi/swagger-ui:v5.36.0@sha256:a6c9dae9b7bf7aa691ad8cf76574d0a9c3c8ce6e0d3946d6bb55acc36f24c4e5
+    user: "101"
+    read_only: false # It writes its settings into its own files at startup.
+    environment:
+      BASE_URL: /docs
+      SWAGGER_JSON: /openapi.yaml
+      OAUTH_CLIENT_ID: rag-app
+      OAUTH_USE_PKCE: "true"
+    volumes: ["./api/openapi.yaml:/openapi.yaml:ro"]
+    networks: [docs]
+    mem_limit: 64m
+
   api:
     <<: *hardened
     image: blood-customer-rag/api
     build: api
     environment:
-      DB_HOST: db
+      DB_HOST: pgbouncer
       DB_USER: api
       DB_NAME: app
       DB_PASSWORD_FILE: /run/secrets/db_api_password
     secrets: [db_api_password]
-    networks: [backend, data]
+    networks: [backend, pool]
     mem_limit: 128m
     depends_on:
+      pgbouncer: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
+
+  pgbouncer:
+    <<: *hardened
+    image: edoburu/pgbouncer:v1.26.1-p1@sha256:9a5a4be613e56b8f6aebe3af91bab83b730108832fa902b82e4c3ff534842680
+    entrypoint: [/bin/sh, -c]
+    command:
+      - >-
+        umask 077;
+        printf '"api" "%s"\n' "$$(cat /run/secrets/db_api_password)" > /tmp/userlist.txt;
+        exec pgbouncer /etc/pgbouncer/pgbouncer.ini
+    volumes: ["./deploy/compose/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro"]
+    tmpfs: ["/tmp:mode=1777"]
+    secrets: [db_api_password, db.crt]
+    networks: [pool, data]
+    mem_limit: 64m
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1]
+      interval: 2s
+      timeout: 3s
+      retries: 20
 
   migrate:
     <<: *hardened
@@ -96,10 +131,10 @@ services:
     entrypoint: [/bin/sh, -c]
     command:
       - >-
-        DATABASE_URL="postgres://migrator:$$(cat /run/secrets/db_migrator_password)@db:5432/app?sslmode=disable"
+        DATABASE_URL="postgres://migrator:$$(cat /run/secrets/db_migrator_password)@db:5432/app?sslmode=verify-full&sslrootcert=/run/secrets/db.crt"
         exec dbmate --no-dump-schema up
     volumes: ["./db/migrations:/db/migrations:ro"]
-    secrets: [db_migrator_password]
+    secrets: [db_migrator_password, db.crt]
     networks: [data]
     mem_limit: 64m
     depends_on:
@@ -109,13 +144,30 @@ services:
     <<: *hardened
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     user: "999:999"
+    entrypoint: [/bin/bash, -c]
+    # PostgreSQL refuses a key that other users can read, so it gets a private copy.
+    command:
+      - >-
+        install -m 600 /run/secrets/db.key /run/postgresql/server.key &&
+        exec docker-entrypoint.sh postgres
+        -c ssl=on -c ssl_min_protocol_version=TLSv1.2
+        -c ssl_cert_file=/run/secrets/db.crt -c ssl_key_file=/run/postgresql/server.key
+        -c hba_file=/etc/postgresql/pg_hba.conf
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
     volumes:
       - ./db/bootstrap.sh:/docker-entrypoint-initdb.d/bootstrap.sh:ro
+      - ./deploy/compose/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
       - db-data:/var/lib/postgresql/data
     tmpfs: ["/tmp", "/run/postgresql:uid=999,gid=999"]
-    secrets: [postgres_admin_password, db_migrator_password, db_api_password, db_agents_password, db_ingest_password]
+    secrets:
+      - postgres_admin_password
+      - db_migrator_password
+      - db_api_password
+      - db_agents_password
+      - db_ingest_password
+      - db.crt
+      - db.key
     networks: [data]
     mem_limit: 512m
     shm_size: 128m
@@ -131,6 +183,8 @@ networks:
   policy: { internal: true }
   # The API trusts the identity headers it receives, so only the gateway shares this network.
   backend: { internal: true }
+  docs: { internal: true }
+  pool: { internal: true }
   data: { internal: true }
 
 volumes:
@@ -139,6 +193,8 @@ volumes:
 secrets:
   gateway.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.crt" }
   gateway.key: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.key" }
+  db.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/db.crt" }
+  db.key: { file: "${CREDENTIALS_DIR:-.local/credentials}/db.key" }
   postgres_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/postgres_admin_password" }
   db_migrator_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_migrator_password" }
   db_api_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_api_password" }
