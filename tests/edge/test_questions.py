@@ -25,7 +25,7 @@ def agents_with_a_key(edge: Edge):
     """Pretends that an agent service with a key reported for work."""
     edge.sql("INSERT INTO chat.workers VALUES ('test', now() + interval '1 hour')")
     yield
-    edge.sql("TRUNCATE chat.workers, chat.questions, chat.model_calls")
+    edge.sql("TRUNCATE chat.requests, chat.workers, chat.questions, chat.model_calls")
 
 
 def test_without_a_key_every_question_is_refused(edge: Edge, tokens: dict[str, str]):
@@ -60,6 +60,31 @@ def test_nobody_asks_without_a_token_or_with_a_false_identity(edge: Edge, tokens
     forged = {"x-auth-subject": "x", "x-auth-role": "customer", "x-auth-customer-id": "2"}
     assert ask(edge, None, 2, **forged).status_code == 401
     assert ask(edge, tokens["customer-1"], 2, **forged).status_code == 404
+
+
+@pytest.mark.usefixtures("agents_with_a_key")
+def test_only_support_cancels_an_order_and_only_through_a_request(edge: Edge, tokens: dict[str, str]):
+    question = ask(edge, tokens["customer-1"]).json()["id"]
+    edge.sql(
+        "SELECT set_config('app.subject', 'someone', false);"
+        " INSERT INTO chat.requests (question_id, kind, order_id, customer_id)"
+        f" VALUES ('{question}', 'cancel_order', 'O1', 1)"
+    )
+    pending = edge.get("/v1/requests", tokens["support"]).json()["items"][0]
+    assert (pending["order_id"], pending["question"]) == ("O1", QUESTION["question"])
+    where = f"/v1/requests/{pending['id']}/decision"
+
+    def decide(caller: str) -> int:
+        headers = {"authorization": f"Bearer {tokens[caller]}"}
+        return edge.http.post(where, json={"approve": True}, headers=headers).status_code
+
+    assert {caller: decide(caller) for caller in CALLERS if caller != "support"} == {
+        caller: 403 for caller in CALLERS if caller != "support"
+    }
+    assert not edge.get("/v1/orders/O1", tokens["customer-1"]).json()["cancelled"]
+    assert decide("support") == 200
+    assert edge.get("/v1/orders/O1", tokens["customer-1"]).json()["cancelled"]
+    assert decide("support") == 409
 
 
 CONNECT = """
