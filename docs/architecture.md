@@ -84,6 +84,8 @@ The agents act as the person who asked, so a model that follows an attacker sees
 | `audit` | Who read or decided what. Rows cannot be changed | API |
 | `reporting` | Views with totals, without names or texts | Nobody |
 
+[Personal data](operations/personal-data.md) says how long each part keeps it, and how to delete it.
+
 ## When a part is down
 
 `tests/edge/test_resilience.py` and `tests/edge/test_attacks.py` try these.

@@ -38,7 +38,7 @@ language model never chooses these values.
 | `agents` | Read what the caller may see, answer waiting questions, record their cost, write down requests |
 | `ingest` | Load and update customers, products and orders, but not delete them |
 | `reports` | Read the views in `reporting`, for dashboards: totals, and the cost of each customer by number. No tables, no texts |
-| `migrator` | Own the tables. Cannot read customer rows or manage roles |
+| `migrator` | Own the tables. Cannot read customer rows or manage roles. Can [delete the data of a customer](../docs/operations/personal-data.md) |
 
 `bootstrap.sh` creates the logins once, with passwords from files. Everything else is a migration in
 `migrations/`, applied with [dbmate](https://github.com/amacneil/dbmate). A new login needs a new database:

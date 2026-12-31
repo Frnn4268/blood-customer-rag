@@ -21,12 +21,14 @@ CREATE ROLE ingest_access NOLOGIN;
 CREATE ROLE reports_access NOLOGIN;
 -- Owns the reporting views, the only objects that may read every customer.
 CREATE ROLE reporting_owner NOLOGIN;
+-- Owns the function that deletes the data of a customer who asks for it.
+CREATE ROLE forget_owner NOLOGIN;
 
 -- Owns the tables. It is not a superuser and cannot manage roles, so row-level security still
 -- applies to it.
 CREATE ROLE migrator LOGIN NOSUPERUSER NOCREATEROLE NOBYPASSRLS PASSWORD :'migrator_password';
--- It may hand views over to reporting_owner, but does not inherit that role's access to customers.
-GRANT reporting_owner TO migrator WITH INHERIT FALSE, SET TRUE;
+-- It may hand views and that function over to these two, but does not inherit their access to customers.
+GRANT reporting_owner, forget_owner TO migrator WITH INHERIT FALSE, SET TRUE;
 
 -- One login per service, so a leaked credential reaches only what that service needs.
 CREATE ROLE api LOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 80 PASSWORD :'api_password' IN ROLE api_access;
