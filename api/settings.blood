@@ -1,0 +1,46 @@
+namespace api
+
+/// Why the process cannot start. Never carries a secret value.
+struct SettingsError { message: str }
+
+struct Settings {
+    port: u16,
+    workers: u64,
+    db: pg.Config,
+}
+
+priv fn required(name: str) -> str needs { std.sys.Env } fails { SettingsError } {
+    let value = std.sys.Env.var(name) ?? ""
+    if value.is_empty() { fail SettingsError { message: "$name is required" } }
+    value
+}
+
+priv fn number(name: str, fallback: u64, max: u64) -> u64 needs { std.sys.Env } fails { SettingsError } {
+    let .Some(raw) = std.sys.Env.var(name) else { return fallback }
+    let value = std.num.parse_u64(raw) ?? 0
+    if value == 0 || value > max { fail SettingsError { message: "$name must be between 1 and $max" } }
+    value
+}
+
+/// Reads settings from the environment. The password comes from a mounted file, because
+/// environment variables leak into process listings, crash reports and child processes.
+fn Settings.load() -> Settings needs { std.sys.Env, std.sys.Fs } fails { SettingsError } {
+    let path = required("DB_PASSWORD_FILE")?
+    let password = (std.sys.Fs.read_text(path) ?? "").trim()
+    if password.is_empty() { fail SettingsError { message: "DB_PASSWORD_FILE is missing or empty" } }
+    Settings {
+        port: number("PORT", 8080, 65535)?.to_u16(),
+        workers: number("WORKERS", 8, 64)?,
+        db: pg.Config {
+            host: required("DB_HOST")?,
+            port: number("DB_PORT", 5432, 65535)?.to_u16(),
+            user: required("DB_USER")?,
+            password,
+            database: required("DB_NAME")?,
+            application_name: "api",
+            options: "-c statement_timeout=3000 -c idle_in_transaction_session_timeout=5000",
+            sslmode: .Disable,
+            connect_timeout_ms: 2_000,
+        },
+    }
+}

@@ -12,9 +12,21 @@ setup: ## Install the Git hooks
 lint: ## Run every static check on every file
 	pre-commit run --all-files
 
+.PHONY: build
+build: ## Build the container images
+	docker build -t blood-customer-rag/api api
+
 .PHONY: test
-test: ## Run the tests
+test: test-guard test-api ## Run every test
+
+.PHONY: test-guard
+test-guard: ## Test the agent command guard
 	python3 .claude/hooks/test_guard.py
+
+.PHONY: test-api
+test-api: build ## Check the Blood code, then test the API image
+	docker build --target check api
+	cd tests && uv run --locked pytest api
 
 .PHONY: secrets
 secrets: ## Scan the full Git history for secrets (needs Docker)

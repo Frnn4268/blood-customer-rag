@@ -19,7 +19,7 @@ on LangGraph, and answers come from Claude.
 | Phase | Status |
 |---|---|
 | 0. Repository, tooling and CI | Done |
-| 1. API, database, identity and permissions | Planned |
+| 1. API, database, identity and permissions | In progress |
 | 2. Data, ingestion and retrieval | Planned |
 | 3. Agents, jury, graph and human approval | Planned |
 | 4. Telemetry, usage and dashboards | Planned |

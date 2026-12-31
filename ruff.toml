@@ -1,0 +1,11 @@
+line-length = 120
+target-version = "py311"
+
+[lint]
+select = ["A", "ARG", "B", "C4", "E", "F", "I", "PT", "RET", "RUF", "S", "SIM", "UP", "W"]
+
+[lint.per-file-ignores]
+# Tests assert, run fixed commands and use seeded randomness on purpose.
+"tests/**" = ["S101", "S311", "S603", "S607"]
+# The guard is tested with the standard library, so it needs nothing installed.
+".claude/hooks/test_*.py" = ["PT009", "S603"]

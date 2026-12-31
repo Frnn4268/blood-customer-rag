@@ -1,0 +1,81 @@
+namespace api
+
+/// Serves until SIGTERM or SIGINT, then lets open requests finish. Returns why it failed, if it did.
+priv fn serve(settings: Settings, db: sql.pg.Pool) -> Option<str>
+    needs { std.Log, std.sys.Net, std.sys.Dns, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Signals, std.tasks.Tasks, crypto.Crypto, tls.Tls }
+    fails { std.sys.IoError, http.WorkerLimitExceeded }
+{
+    let signals = std.sys.Signals.open([.Int, .Term])?
+    defer signals.close() ?? ()
+    let pool = http.WorkerPool.new(http.WorkerConfig {
+        workers: settings.workers,
+        offload: http.OffloadOptions { max_in_flight: settings.workers * 8 },
+    })?
+    defer pool.release()
+    let (server, handle) = http.BoundServer.bind(http.ServerConfig {
+        addr: http.ANY_ADDR,
+        port: settings.port,
+        max_conns: 1_024,
+        config: http.Config { max_body: 65_536, max_head: 16_384, max_headers: 64, idle_ms: 30_000, read_progress_ms: 5_000 },
+    })?
+    defer handle.release()
+    std.Log.info("listening", [.Uint("port", settings.port.to_u64()), .Uint("workers", settings.workers)])
+    provide { http.SseHub.None, WorkerHandler.Api(db) } {
+        scope {
+            let workers = fork { pool.run() }
+            let failure: Option<str> = provide { http.WorkerLane.FromPool(pool), Exchange.Api, http.Ticker.None, http.PipeLane.None } {
+                try {
+                    try {
+                        server.run_on_signals(signals)?
+                        .None
+                    } catch {
+                        std.sys.IoError { kind, .. } => .Some("$kind"),
+                        _ => ?,
+                    }
+                } catch {
+                    conflict => .Some("$conflict"),
+                }
+            }
+            pool.close()
+            workers.join_ok()
+            failure
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, std.Log.Null, crypto.Unaudited, tls.Disabled } {
+        provide { log.Stderr(log.Stderr.Config { format: .Json }) } {
+            try {
+                let settings = Settings.load()?
+                let db = sql.pg.Pool.open(sql.pg.PoolConfig {
+                    pg: settings.db.clone(),
+                    max_size: settings.workers,
+                    acquire_timeout_ms: 1_000,
+                    stmt_cache: .Off,
+                })?
+                defer db.close()
+                if serve(settings, db)? is .Some(reason) {
+                    std.Log.error("server failed", [.Str("reason", reason)])
+                    return 1
+                }
+                std.Log.info("stopped")
+                0
+            } catch {
+                SettingsError { message } => {
+                    std.Log.error("invalid settings", [.Str("reason", message)])
+                    2
+                },
+                std.sys.IoError { kind, .. } => {
+                    let reason = "$kind"
+                    std.Log.error("could not start", [.Str("reason", reason)])
+                    1
+                },
+                _ => {
+                    std.Log.error("invalid settings", [.Str("reason", "worker or database limits")])
+                    2
+                },
+            }
+        }
+    }
+}
