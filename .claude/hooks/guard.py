@@ -37,10 +37,8 @@ RULES = [
         "secret files belong to the owner",
     ),
 ]
-CLUSTER_WRITE = re.compile(
-    START + r"(?:kubectl|helm)\s(?=[^;&|\n]*\b(?:apply|create|delete|patch|replace|install|upgrade|uninstall|rollback)\b)"
-    r"(?P<args>[^;&|\n]*)"
-)
+CLUSTER_VERBS = "apply|create|delete|patch|replace|install|upgrade|uninstall|rollback"
+CLUSTER_WRITE = re.compile(START + rf"(?:kubectl|helm)\s(?=[^;&|\n]*\b(?:{CLUSTER_VERBS})\b)(?P<args>[^;&|\n]*)")
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\n|$)", re.DOTALL)
 
 

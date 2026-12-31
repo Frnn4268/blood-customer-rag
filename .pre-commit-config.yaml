@@ -32,3 +32,16 @@ repos:
     hooks:
       - id: zizmor
         args: [--persona=pedantic]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # v0.17.8
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: hadolint
+        name: Lint Dockerfiles
+        language: docker_image
+        # v2.15.1
+        entry: ghcr.io/hadolint/hadolint@sha256:9a3944b7fddcb947d1ffd90829ac1a6e5c30479223358f249d8b96c7d0019e27 hadolint
+        types: [dockerfile]
