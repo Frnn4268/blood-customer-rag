@@ -2,7 +2,7 @@
 
 .PHONY: help
 help: ## List the available commands
-	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-15s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 .PHONY: setup
 setup: ## Install the Git hooks
@@ -35,7 +35,7 @@ down: ## Stop the local environment and keep its data
 	docker compose down
 
 .PHONY: test
-test: test-guard test-policy test-db test-knowledge test-api test-edge ## Run every test
+test: test-guard test-policy test-db test-knowledge test-agents test-api test-edge ## Run every test
 
 .PHONY: test-guard
 test-guard: ## Test the agent command guard
@@ -53,6 +53,10 @@ test-db: ## Test the migrations and the isolation between customers
 .PHONY: test-knowledge
 test-knowledge: assets ## Test documents, data loading and search quality
 	cd tests && uv run --locked pytest knowledge
+
+.PHONY: test-agents
+test-agents: ## Test the agents against a stand-in for Claude
+	cd tests && uv run --locked pytest agents
 
 .PHONY: test-api
 test-api: ## Check the Blood code, then test the API image
