@@ -17,6 +17,7 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 | `prompts` | The instructions of each agent |
 | `evidence` | What an answer may be based on: policies and the caller's orders |
 | `checks` | Checks citations and refuses links, HTML and email addresses |
+| `telemetry` | Reports traces and metrics, never texts |
 | `database` | Connects with verified TLS and tells PostgreSQL who is asking |
 
 ## Rules
@@ -54,5 +55,6 @@ Run it after a change to a prompt or a model. **It has never run against real Cl
 | `DAILY_BUDGET_USD` | `5` | No new question is taken once a day (UTC) has cost this much |
 | `PARALLEL_QUESTIONS` | `2` | Questions answered at the same time |
 | `DB_HOST`, `DB_USER`, `DB_NAME`, `DB_PASSWORD_FILE` | required | Database connection |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | - | Where traces and metrics go. Without it, nothing is sent |
 | `DB_CA_FILE` | system | Certificate that the database must present |
 | `GRAPH_HOST`, `GRAPH_USER`, `GRAPH_PASSWORD_FILE`, `GRAPH_CA_FILE` | required | FalkorDB connection |

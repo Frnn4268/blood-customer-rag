@@ -20,9 +20,9 @@ on LangGraph, and answers come from Claude.
 |---|---|
 | 0. Repository, tooling and CI | Done |
 | 1. API, database, identity and permissions | Done |
-| 2. Data, ingestion and retrieval | In progress |
-| 3. Agents, jury, graph and human approval | In progress |
-| 4. Telemetry, usage and dashboards | Planned |
+| 2. Data, ingestion and retrieval | Done |
+| 3. Agents, jury, graph and human approval | Done, but never run with real Claude |
+| 4. Telemetry, usage and dashboards | In progress |
 | 5. Attack, load and resilience suites | Planned |
 | 6. Helm, Flux and admission policies | Planned |
 | 7. Terraform and release pipeline | Planned |
@@ -41,6 +41,7 @@ curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
 ```
 
 The API documentation is at <https://localhost:8443/docs/>. `make down` stops everything.
+`make observe` also starts [dashboards, traces and logs](docs/operations/observability.md).
 `make up` creates its own passwords and certificate in `.local/`. They are not secrets worth
 protecting, and Git ignores them.
 

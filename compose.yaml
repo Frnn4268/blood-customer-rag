@@ -229,7 +229,8 @@ services:
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     user: "999:999"
     entrypoint: [/bin/bash, -c]
-    # PostgreSQL refuses a key that other users can read, so it gets a private copy.
+    # PostgreSQL refuses a key that other users can read, so it gets a private copy. The details of an error
+    # can repeat a whole row, such as a question, so they are not logged.
     command:
       - >-
         install -m 600 /run/secrets/db.key /run/postgresql/server.key &&
@@ -237,6 +238,7 @@ services:
         -c ssl=on -c ssl_min_protocol_version=TLSv1.2
         -c ssl_cert_file=/run/secrets/db.crt -c ssl_key_file=/run/postgresql/server.key
         -c hba_file=/etc/postgresql/pg_hba.conf
+        -c log_error_verbosity=terse
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
     volumes:

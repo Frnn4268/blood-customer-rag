@@ -67,7 +67,7 @@ share no connection: see [ADR 0008](adr/0008-questions-wait-in-postgresql.md).
 - **No semantic cache by default.** Published attacks poison similarity-based caches and leak
   answers across users.
 - **No code obfuscation.** See section 6.
-- **No Langfuse.** Its documented minimums exceed this machine. Phoenix is an optional profile.
+- **No Langfuse.** Its documented minimums exceed this machine. Grafana shows the traces of the agents.
 
 ## 3. Agents
 
@@ -142,7 +142,8 @@ Admins do not get customer data implicitly.
 
 ## 5. Observability
 
-- One trace ID across Envoy, Blood, agents, database and model calls.
+- One trace ID across Envoy, Blood, agents, database and model calls: see
+  [ADR 0011](adr/0011-telemetry-without-texts.md) and [how to use it](operations/observability.md).
 - **Request log:** route, role, latency, status, agents used, tokens, cost, document IDs, verdict.
 - **Privacy:** prompts are not logged by default; personal data is masked before export.
 - **Audit log:** append-only and separate from application logs.
@@ -178,7 +179,7 @@ It stays behind Envoy, unprivileged, with no internet egress and no provider key
 
 - **Dockerfiles:** multi-stage, bases pinned by digest, minimal hardened runtime, non-root, no
   shell, build secrets never in layers, SBOM and provenance.
-- **Compose profiles:** `core`, `observability`, `bi`, `llm-traces`, `security`, `load`. Read-only
+- **Compose:** `compose.yaml` runs the product, and `compose.observability.yaml` adds telemetry. Read-only
   filesystems, dropped capabilities, isolated networks, memory limits, health checks, file secrets.
 - **Helm:** Envoy Gateway routes and policies, autoscaling, disruption budgets, default-deny
   network policies, restricted pod security, External Secrets, schema-validated values.

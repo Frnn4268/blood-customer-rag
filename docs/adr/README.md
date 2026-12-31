@@ -12,5 +12,6 @@
 | [0008](0008-questions-wait-in-postgresql.md) | Questions wait in PostgreSQL, and the agents open no port | Accepted |
 | [0009](0009-a-person-decides.md) | Agents write requests down, and a person decides | Accepted |
 | [0010](0010-product-graph-without-customers.md) | The graph holds products, not customers | Accepted |
+| [0011](0011-telemetry-without-texts.md) | Telemetry is pushed, and holds no texts | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.

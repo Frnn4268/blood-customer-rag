@@ -1,0 +1,117 @@
+# Adds traces, metrics, logs and dashboards to the local environment: `make observe`.
+# Grafana is at http://localhost:3000, only from this machine.
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+# Docker sends the output of a container to the collector. Nothing gets access to Docker itself.
+x-collected: &collected
+  driver: fluentd
+  options:
+    fluentd-address: "127.0.0.1:${COLLECTOR_PORT:-24224}"
+    fluentd-async: "true"
+    labels: com.docker.compose.service
+    tag: "{{.Name}}"
+
+services:
+  gateway:
+    networks: [front, policy, backend, docs, telemetry]
+    logging: *collected
+  api:
+    logging: *collected
+  agents:
+    networks: [data, outbound, telemetry]
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_METRIC_EXPORT_INTERVAL: "10000"
+      # The proxy leads only to Anthropic.
+      NO_PROXY: collector
+    logging: *collected
+  policy:
+    logging: *collected
+  db:
+    logging: *collected
+  egress:
+    logging: *collected
+
+  collector:
+    <<: *hardened
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+    command: [--config, /etc/collector.yaml]
+    volumes: ["./observability/collector.yaml:/etc/collector.yaml:ro"]
+    # Only Docker uses this port, for the output of the containers.
+    ports: ["127.0.0.1:${COLLECTOR_PORT:-24224}:24224"]
+    networks: [telemetry, storage, dashboards]
+    # Its program alone is 400 MB on disk. With less memory, Linux reads it again and again and slows down everything.
+    mem_limit: 400m
+
+  prometheus:
+    <<: *hardened
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-otlp-receiver
+    volumes: ["./observability:/etc/prometheus:ro", "prometheus-data:/prometheus"]
+    tmpfs: ["/tmp:mode=1777"] # For the tests of the alerts.
+    networks: [storage]
+    mem_limit: 300m
+
+  tempo:
+    <<: *hardened
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+    command: [-config.file=/etc/tempo.yaml]
+    volumes: ["./observability/tempo.yaml:/etc/tempo.yaml:ro", "tempo-data:/var/tempo"]
+    networks: [storage]
+    mem_limit: 300m
+
+  loki:
+    <<: *hardened
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: [-config.file=/etc/loki.yaml]
+    volumes: ["./observability/loki.yaml:/etc/loki.yaml:ro", "loki-data:/loki"]
+    networks: [storage]
+    mem_limit: 300m
+
+  grafana:
+    <<: *hardened
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_LOG_LEVEL: warn
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+    tmpfs: ["/var/lib/grafana:uid=472,mode=700", "/tmp:mode=1777"]
+    secrets: [grafana_admin_password]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    networks: [storage, dashboards]
+    mem_limit: 600m
+    depends_on: [prometheus, tempo, loki]
+
+networks:
+  telemetry: { internal: true }
+  storage: { internal: true }
+  # Docker publishes no port of a service that only has internal networks.
+  dashboards:
+
+volumes:
+  prometheus-data:
+  tempo-data:
+  loki-data:
+
+secrets:
+  grafana_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/grafana_admin_password" }

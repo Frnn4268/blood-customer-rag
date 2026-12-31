@@ -114,7 +114,7 @@ fn ask(who: Identity, customer_id: i64, question: str) -> Asked needs { sql.Db }
         // Two requests at once would otherwise both see the last free place.
         let _ = tx.exec(sql"SELECT pg_advisory_xact_lock(hashtextextended(${who.subject}, 0))")?
         if tx.scalar<bool>(sql"SELECT count(*) >= 20 OR count(*) FILTER (WHERE state IN ('queued', 'running')) >= 3 FROM chat.questions WHERE created_at > now() - interval '1 hour'")? { return .TooMany }
-        .Queued(tx.scalar<str>(sql"INSERT INTO chat.questions (customer_id, question, trace_id) VALUES ($customer_id, $question, ${who.trace_id}) RETURNING id::text")?)
+        .Queued(tx.scalar<str>(sql"INSERT INTO chat.questions (customer_id, question, trace_id, span_id) VALUES ($customer_id, $question, ${who.trace_id}, ${who.span_id}) RETURNING id::text")?)
     })?
 }
 

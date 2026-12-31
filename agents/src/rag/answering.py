@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
+from contextvars import copy_context
 from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal, Protocol, TypedDict
@@ -265,7 +266,10 @@ class Team:
                 return Verdict(reason="The review could not be completed.", approved=False)
 
         with ThreadPoolExecutor(len(prompts.JUDGES)) as pool:
-            return dict(zip(prompts.JUDGES, pool.map(ask, prompts.JUDGES), strict=True))
+            # Each thread gets a copy of the context, so that its call belongs to the same trace.
+            contexts = [copy_context() for _ in prompts.JUDGES]
+            verdicts = pool.map(lambda context, name: context.run(ask, name), contexts, prompts.JUDGES)
+            return dict(zip(prompts.JUDGES, verdicts, strict=True))
 
     def _after_judge(self, state: _State) -> str:
         if not state["complaints"]:
