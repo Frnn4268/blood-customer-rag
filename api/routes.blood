@@ -13,6 +13,7 @@ priv const QUESTION: u32 = 9
 priv const FEEDBACK: u32 = 10
 priv const REQUESTS: u32 = 11
 priv const DECISION: u32 = 12
+priv const USAGE: u32 = 13
 
 /// Every `POST` route. Their bodies are small.
 priv const WRITE_ROUTES: [(str, u32); 3] = [
@@ -22,12 +23,13 @@ priv const WRITE_ROUTES: [(str, u32); 3] = [
 ]
 
 /// Every `GET` route that needs the database.
-priv const DATABASE_ROUTES: [(str, u32); 8] = [
+priv const DATABASE_ROUTES: [(str, u32); 9] = [
     ("/health/ready", READY),
     ("/v1/customers/{id}", CUSTOMER),
     ("/v1/customers/{id}/orders", CUSTOMER_ORDERS),
     ("/v1/orders/{id}", ORDER),
     ("/v1/reports/sales-by-country", SALES_BY_COUNTRY),
+    ("/v1/reports/usage", USAGE),
     ("/v1/audit/events", AUDIT_EVENTS),
     ("/v1/questions/{id}", QUESTION),
     ("/v1/requests", REQUESTS),

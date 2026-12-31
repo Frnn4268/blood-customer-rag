@@ -252,6 +252,7 @@ services:
       - db_api_password
       - db_agents_password
       - db_ingest_password
+      - db_reports_password
       - db.crt
       - db.key
     networks: [data]
@@ -289,6 +290,7 @@ secrets:
   db_api_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_api_password" }
   db_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_agents_password" }
   db_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_ingest_password" }
+  db_reports_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/db_reports_password" }
   graph.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph.crt" }
   graph.key: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph.key" }
   graph_agents_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph_agents_password" }

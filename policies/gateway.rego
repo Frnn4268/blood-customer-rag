@@ -17,10 +17,10 @@ request := input.attributes.request.http
 permissions := {
 	"customer": {"customers:read", "orders:read", "questions:ask", "requests:read"},
 	"support": {"customers:read", "orders:read", "questions:ask", "requests:read", "requests:decide"},
-	"analyst": {"reports:read"},
+	"analyst": {"reports:read", "usage:read"},
 	"kb_editor": set(),
-	"auditor": {"audit:read"},
-	"admin": set(),
+	"auditor": {"audit:read", "usage:read"},
+	"admin": {"usage:read"},
 }
 
 # `*` matches exactly one path segment.
@@ -34,6 +34,7 @@ routes := [
 	{"method": "GET", "path": ["v1", "requests"], "needs": "requests:read"},
 	{"method": "POST", "path": ["v1", "requests", "*", "decision"], "needs": "requests:decide"},
 	{"method": "GET", "path": ["v1", "reports", "sales-by-country"], "needs": "reports:read"},
+	{"method": "GET", "path": ["v1", "reports", "usage"], "needs": "usage:read"},
 	{"method": "GET", "path": ["v1", "audit", "events"], "needs": "audit:read"},
 ]
 

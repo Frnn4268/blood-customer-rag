@@ -138,6 +138,7 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
             DECISION => decided(decide_request(who, uuid(req.param(0) ?? "")?, req.json<Decision>()?.approve)?),
             ORDER => found(find_order(who, order_id(req.param(0) ?? "")?)?),
             SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
+            USAGE => http.Response.json(200, Page<DailyUsage> { items: daily_usage(who)? }),
             AUDIT_EVENTS => {
                 let page = http.parse_query<AuditQuery>(query)?
                 http.Response.json(200, Page<AuditEvent> { items: list_audit_events(who, page.before, page_size(page.limit)?)? })

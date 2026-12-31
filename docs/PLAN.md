@@ -134,7 +134,7 @@ PostgreSQL decides which rows each caller sees. Agents have no tools that could 
 | Read customer records | own | assigned | masked | - | - | - |
 | Approve requests to cancel or return | - | assigned customers | - | - | - | - |
 | Manage documents | - | - | - | yes | - | - |
-| Read usage and cost | own | - | yes | - | yes | yes |
+| Read usage and cost | - | - | yes | - | yes | yes |
 | Read audit log | - | - | - | - | yes | - |
 | Manage roles and limits | - | - | - | - | - | yes |
 

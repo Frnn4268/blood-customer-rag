@@ -253,6 +253,29 @@ paths:
                     items: { $ref: "#/components/schemas/CountrySales" }
         "401": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/reports/usage:
+    get:
+      tags: [Reports]
+      operationId: getUsage
+      summary: Tokens and cost of the agents
+      description: |
+        For analysts, auditors and admins; other roles get an empty list. Covers the last 30 days, in UTC. It names
+        neither customers nor the people who asked.
+      responses:
+        "200":
+          description: One entry per day, agent and model, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/DailyUsage" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /v1/audit/events:
     get:
       tags: [Audit]
@@ -469,6 +492,31 @@ components:
         customers: { type: integer, minimum: 5 }
         orders: { type: integer }
         revenue: { $ref: "#/components/schemas/Money" }
+    DailyUsage:
+      type: object
+      additionalProperties: false
+      required:
+        - day
+        - agent
+        - model
+        - calls
+        - failed_calls
+        - input_tokens
+        - output_tokens
+        - cache_read_tokens
+        - cache_write_tokens
+        - cost_usd
+      properties:
+        day: { type: string, format: date }
+        agent: { type: string }
+        model: { type: string }
+        calls: { type: integer, format: int64 }
+        failed_calls: { type: integer, format: int64, description: Calls without a usable result }
+        input_tokens: { type: integer, format: int64 }
+        output_tokens: { type: integer, format: int64 }
+        cache_read_tokens: { type: integer, format: int64 }
+        cache_write_tokens: { type: integer, format: int64 }
+        cost_usd: { type: string, pattern: '^\d+\.\d{6}$', description: US dollars, example: "0.018000" }
     AuditEvent:
       type: object
       additionalProperties: false

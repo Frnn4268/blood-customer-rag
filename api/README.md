@@ -14,6 +14,7 @@ tests check every answer against it.
 | `GET /v1/requests` | The customer, or assigned support |
 | `POST /v1/requests/{id}/decision` | Assigned support, but not the person who asked |
 | `GET /v1/reports/sales-by-country` | Analysts |
+| `GET /v1/reports/usage` | Analysts, auditors and admins |
 | `GET /v1/audit/events` | Auditors |
 | `GET /health/live` | Anyone. The process is running. |
 | `GET /health/ready` | Anyone. The database answers; 503 or 504 when it does not. |
