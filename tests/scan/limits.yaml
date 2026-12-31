@@ -1,0 +1,4 @@
+# The gateway with higher limits. With the real ones, a scanner would only see 429.
+services:
+  gateway:
+    volumes: ["${GATEWAY_CONFIG}:/etc/envoy/envoy.yaml:ro"]

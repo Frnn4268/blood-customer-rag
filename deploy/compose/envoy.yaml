@@ -150,6 +150,9 @@ static_resources:
                               header: { key: x-content-type-options, value: nosniff }
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                           - append:
+                              header: { key: cross-origin-resource-policy, value: same-origin }
+                              append_action: OVERWRITE_IF_EXISTS_OR_ADD
+                          - append:
                               header: { key: cache-control, value: no-store }
                               append_action: OVERWRITE_IF_EXISTS_OR_ADD
                   - name: limit-each-address

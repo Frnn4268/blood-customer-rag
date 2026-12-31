@@ -180,6 +180,7 @@ def test_security_headers_are_on_every_answer(edge: Edge, tokens: dict[str, str]
     for response in (edge.get("/health/live"), edge.get("/"), edge.get("/v1/customers/1", tokens["customer-1"])):
         assert response.headers["strict-transport-security"] == "max-age=31536000"
         assert response.headers.get_list("x-content-type-options") == ["nosniff"]
+        assert response.headers.get_list("cross-origin-resource-policy") == ["same-origin"]
         assert response.headers.get_list("cache-control") == ["no-store"]
         assert response.headers["server"] == "gateway"
 

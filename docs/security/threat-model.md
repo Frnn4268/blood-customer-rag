@@ -55,6 +55,23 @@ Documents and model output are untrusted even though they arrive from inside the
 | T13 | Learning what one customer bought from product advice (I) | The graph holds no customers; pairs need 20 buyers; read-only login | Active | `Agents` job |
 | T14 | Reading customers through the reports (I) | A login that sees four views and no table; no texts or names in them; small groups left out | Active | `Database`, `API` and `Reports` jobs |
 
+Threats to the language model are mapped to the OWASP lists and MITRE ATLAS in the [plan](../PLAN.md#6-security).
+
+## OWASP API Security Top 10 (2023)
+
+| Risk | What stops it | Tests |
+|---|---|---|
+| API1 Broken object level authorization | Row security in PostgreSQL, with the customer of the token. Others answer 404 | `test_matrix`, `test_only_the_person_who_asked_reads_the_answer` |
+| API2 Broken authentication | Signature, issuer, audience and expiry checked at the gateway | `test_altered_or_unsigned_tokens_are_refused`, `tests/edge/test_sign_in.py` |
+| API3 Broken object property level authorization | Every answer is built field by field, and unknown fields are refused | Contract tests in `tests/api` |
+| API4 Unrestricted resource consumption | Limits of size, time and requests, and of questions and money for each person | `test_one_user_cannot_use_up_the_limit_of_another`, `test_steady_load` |
+| API5 Broken function level authorization | OPA refuses what no rule allows | `test_matrix`, `test_unknown_routes_are_refused_with_a_valid_token` |
+| API6 Sensitive business flows | A person approves every change of an order | `test_only_support_cancels_an_order_and_only_through_a_request` |
+| API7 Server side request forgery | The API takes no addresses and has no internet | `test_the_agents_can_only_reach_anthropic` |
+| API8 Security misconfiguration | Security headers, TLS 1.2 or newer, containers without privileges | `test_zap_finds_nothing`, `test_security_headers_are_on_every_answer` |
+| API9 Improper inventory management | One contract, compared with what the API answers. Other routes do not exist | Contract tests, `test_internal_services_are_not_published` |
+| API10 Unsafe consumption of APIs | What Claude answers is untrusted, and is checked before it is stored | `tests/agents/test_injection.py` |
+
 ## Accepted risks
 
 - **PostgreSQL trusts the service to say who is asking.** A fully compromised service could claim to
