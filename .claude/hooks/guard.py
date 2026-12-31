@@ -7,7 +7,12 @@ import json
 import re
 import sys
 
-START = r"(?:^|[;&|(\n])\s*(?:(?:sudo|command|env|\w+=\S*)\s+)*"
+# Where a command can begin: a new line, a separator, or the text given to `sh -c`. Wrappers,
+# variable assignments and an absolute path may come before its name.
+START = (
+    r"(?:^|[;&|(\n]|\b(?:ba|z|da)?sh\s+-\w*c\s+['\"])\s*"
+    r"(?:(?:sudo|command|exec|time|nohup|xargs|env|\w+=\S*)\s+)*(?:/\S*/)?"
+)
 ARGS = r"[^;&|\n]*?\s"
 
 RULES = [
@@ -18,13 +23,15 @@ RULES = [
     (START + r"aws\s", "this project never calls a real AWS account"),
     (START + r"flux\s+bootstrap\b", "this project never bootstraps a real cluster"),
     (
-        START + rf"git\s(?:{ARGS})?push\s(?:{ARGS})?(?:--force\S*|-f)\b",
+        START + rf"git\s(?:{ARGS})?push\s(?:{ARGS})?(?:--force|--delete|--mirror|-\w*[fd]\b|\+\S|:\S)",
         "history on the remote is never rewritten",
     ),
     (
-        START + rf"git\s(?:{ARGS})?(?:commit|push)\s(?:{ARGS})?--no-verify\b",
+        START + rf"git\s(?:{ARGS})?(?:(?:commit|push)\s(?:{ARGS})?--no-verify\b|commit\s(?:[^;&|\n'\"]*?\s)?-[aqsv]*n)",
         "Git hooks are never skipped",
     ),
+    (START + r"git\s[^;&|\n]*core\.hooksPath", "Git hooks are never skipped"),
+    (START + r"gh\s+pr\s+merge\s[^;&|\n]*--admin\b", "branch protection is never bypassed"),
     (
         r"(?:^|[\s\"'=<@/])(?:secrets/[\w.-]+|\.env(?!\.example)(?:\.\w+)?)(?=$|[\s\"';&|)])",
         "secret files belong to the owner",
