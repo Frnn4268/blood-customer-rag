@@ -74,3 +74,9 @@ def test_the_order_itself_does_not_change(requests: Callable, queue: Queue):
         for name, value in {"role": "customer", "subject": "u1", "customer_id": "1"}.items():
             connection.execute("SELECT set_config(%s, %s, true)", (f"app.{name}", value))
         assert connection.execute("SELECT cancelled FROM app.orders WHERE id = '1001'").fetchone() == (False,)
+
+
+def test_support_cannot_mix_two_of_their_customers(requests: Callable):
+    """agent-1 may see the orders of customers 1 and 3, but this question is about customer 1."""
+    found = requests("Cancel 1001 and 1003", {"subject": "agent-1", "role": "support"}, router=[route("1001", "1003")])
+    assert [(order, customer) for _, order, customer, *_ in found] == [("1001", 1)]
