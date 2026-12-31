@@ -4,6 +4,7 @@ import base64
 import json
 import socket
 import ssl
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -111,6 +112,7 @@ def test_headers_that_only_look_like_identity_are_refused(edge: Edge, tokens: di
 def test_path_tricks_do_not_change_the_permission(edge: Edge, tokens: dict[str, str], path: str):
     """Sent as raw bytes, because HTTP libraries tidy up the path first."""
     trust = ssl.create_default_context(cafile=str(edge.credentials / "gateway.crt"))
+    trust.minimum_version = ssl.TLSVersion.TLSv1_2
     port = httpx.URL(edge.url).port
     for token, refused in (("", {400, 401, 404}), (tokens["customer-1"], {307, 400, 403, 404})):
         bearer = f"authorization: Bearer {token}\r\n" if token else ""
@@ -161,11 +163,17 @@ def test_the_browser_client_does_not_accept_passwords(identity: LocalIdentity):
 
 
 def test_old_tls_versions_are_refused(edge: Edge):
-    context = ssl.create_default_context(cafile=str(edge.credentials / "gateway.crt"))
-    context.set_ciphers("ALL:@SECLEVEL=0")
-    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_1
-    with socket.create_connection(("localhost", httpx.URL(edge.url).port), 10) as raw, pytest.raises(ssl.SSLError):
-        context.wrap_socket(raw, server_hostname="localhost")
+    def handshake(version: str) -> str:
+        result = subprocess.run(
+            ["openssl", "s_client", "-connect", f"localhost:{httpx.URL(edge.url).port}", version,
+             "-cipher", "ALL:@SECLEVEL=0"],
+            input="", capture_output=True, text=True, timeout=15,
+        )  # fmt: skip
+        return result.stdout + result.stderr
+
+    # The alert comes from the gateway, so this cannot pass because the client gave up.
+    assert "alert protocol version" in handshake("-tls1_1")
+    assert "alert" not in handshake("-tls1_2")
 
 
 def test_security_headers_are_on_every_answer(edge: Edge, tokens: dict[str, str]):
