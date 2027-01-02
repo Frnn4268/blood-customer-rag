@@ -13,6 +13,7 @@ flowchart LR
   E --> B[Blood API]
   B -->|PgBouncer| P[(PostgreSQL)]
   A[Agents] --> P
+  D[Documents] --> P
   A --> G[(FalkorDB)]
   A --> X[Exit proxy] --> C[Claude]
   B & A & E -.-> T[Telemetry]
@@ -25,6 +26,7 @@ flowchart LR
 | OPA | Says which role may use which route | `policies/` |
 | Blood API | Reads and writes for the person in the token. Never calls a model | `api/` |
 | Agents | Take questions, collect evidence, ask Claude, check the answer. They open no port | `agents/` |
+| Documents | Inspects and publishes what editors send. Calls no model | `agents/src/rag/documents.py` |
 | Exit proxy | Lets the agents reach `api.anthropic.com` and nothing else | `deploy/compose/egress.yaml` |
 | PostgreSQL | Everything that has to last, and which rows each person sees | `db/` |
 | FalkorDB | Which products are bought together. No customers | `agents/src/rag/graph.py` |
@@ -79,7 +81,7 @@ The agents act as the person who asked, so a model that follows an attacker sees
 | Schema | Holds | Who writes |
 |---|---|---|
 | `app` | Customers, orders, products | Data loader |
-| `kb` | Policies, their sections and vectors | Data loader |
+| `kb` | Policies, their sections and vectors, and what editors sent | Data loader, API and documents |
 | `chat` | Questions, answers, model calls, requests to change orders | API and agents |
 | `audit` | Who read or decided what. Rows cannot be changed | API |
 | `reporting` | Views with totals, without names or texts | Nobody |
@@ -97,6 +99,7 @@ The agents act as the person who asked, so a model that follows an attacker sees
 | Sign-in server | Nobody new can sign in. Tokens work until they expire, after 5 minutes |
 | Agents, or no key of Anthropic | New questions get 503. Everything else works |
 | FalkorDB | Questions about what to buy fail. Everything else works |
+| Documents | What editors send waits. Withdrawing still works |
 
 ## How the code is divided
 

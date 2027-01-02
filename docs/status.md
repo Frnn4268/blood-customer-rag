@@ -24,7 +24,7 @@ been created in AWS. **Do not use it with real customers until the table below i
 | `iss` | The same text as `identity_issuer` |
 | `aud` | `rag-api` |
 | `exp` | Required. Keep it short, because a revoked token works until then |
-| `app_role` | `customer`, `support`, `analyst`, `auditor` or `admin` |
+| `app_role` | `customer`, `support`, `analyst`, `kb_editor`, `auditor` or `admin` |
 | `customer_id` | For customers, their number as text. People must not be able to change this or their role |
 
 ## What is proven
@@ -34,6 +34,7 @@ been created in AWS. **Do not use it with real customers until the table below i
 | Topic | How |
 |---|---|
 | Who can read what | Every role against every route, and attacks directly in SQL |
+| New documents | Two editors, the real inspection and a search that finds the text, through every layer |
 | A hijacked model | A stand-in for Claude that obeys the attacker, only in `tests/` |
 | Attacks on the API | OWASP ZAP as two roles, forged tokens, requests made up from the contract |
 | Restoring the database | Back to the second before the damage, on a second local server |

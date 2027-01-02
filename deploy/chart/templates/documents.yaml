@@ -1,0 +1,36 @@
+{{- $me := dict "name" "documents" "root" $ }}
+# Inspects and publishes what editors send. Separate from the agents, which must not be able to write policies.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: documents
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  # Documents wait in the database while this is away, so one copy is enough.
+  replicas: 1
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        passwords-version: {{ .Values.passwordsVersion | quote }}
+    spec:
+      {{- include "pod" (dict "user" 65532) | nindent 6 }}
+      containers:
+        - name: documents
+          image: {{ .Values.images.agents }}
+          command: [/usr/bin/python3, -m, rag.documents]
+          env:
+            - { name: DB_HOST, value: {{ .Values.database.host | quote }} }
+            - { name: DB_USER, value: ingest }
+            - { name: DB_NAME, value: app }
+            - { name: DB_PASSWORD_FILE, value: /run/secrets/db_ingest_password }
+            - { name: DB_CA_FILE, value: /run/secrets/db.crt }
+          {{- include "container" . | nindent 10 }}
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 1Gi }
+          volumeMounts: [{ name: secrets, mountPath: /run/secrets, readOnly: true }]
+      volumes:
+        {{- include "secrets" (list (dict "secret" "ingest" "keys" (list "db_ingest_password"))) | nindent 8 }}

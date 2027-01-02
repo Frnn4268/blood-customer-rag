@@ -13,6 +13,11 @@ tests check every answer against it.
 | `POST /v1/questions/{id}/feedback` | The person who asked |
 | `GET /v1/requests` | The customer, or assigned support |
 | `POST /v1/requests/{id}/decision` | Assigned support, but not the person who asked |
+| `POST /v1/documents` | Editors |
+| `GET /v1/documents` | Editors |
+| `GET /v1/documents/{id}` | Editors |
+| `POST /v1/documents/{id}/decision` | Editors, but not the one who sent it |
+| `POST /v1/documents/{id}/withdrawal` | Editors |
 | `GET /v1/reports/sales-by-country` | Analysts |
 | `GET /v1/reports/usage` | Analysts, auditors and admins |
 | `GET /v1/audit/events` | Auditors |

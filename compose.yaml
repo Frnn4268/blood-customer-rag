@@ -192,6 +192,24 @@ services:
       egress: { condition: service_started }
       graph: { condition: service_healthy }
 
+  # Inspects and publishes what editors send. Separate from the agents, which must not be able to write policies.
+  documents:
+    <<: *hardened
+    image: blood-customer-rag/agents
+    build: { context: agents, target: agents }
+    entrypoint: [/usr/bin/python3, -m, rag.documents]
+    environment:
+      DB_HOST: db
+      DB_USER: ingest
+      DB_NAME: app
+      DB_PASSWORD_FILE: /run/secrets/db_ingest_password
+      DB_CA_FILE: /run/secrets/db.crt
+    secrets: [db_ingest_password, db.crt]
+    networks: [data]
+    mem_limit: 1g
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   # Which products are bought by the same customers. It holds no customer data.
   graph:
     <<: *hardened

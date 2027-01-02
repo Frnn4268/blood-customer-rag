@@ -7,6 +7,7 @@ Where it is, how long it stays, and how to delete it. The owner decides the peri
 | `app.customers` | Name, email address, country | Until somebody deletes it |
 | `app.orders` | What a customer number bought | Until somebody deletes it |
 | `chat.questions`, `chat.requests` | Questions, answers, and who asked | 90 days. The agents delete older ones |
+| `kb.uploads` | Which account sent or decided on a document, and its text | Until somebody decides otherwise. No service can delete it |
 | `audit.events` | Which account read or decided what | Until somebody decides otherwise. No service can delete it |
 | Logs of the gateway | Address and account of each request | 7 days locally |
 | Backups in AWS | Everything in the database | 35 days in production |

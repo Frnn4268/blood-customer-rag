@@ -11,7 +11,7 @@ struct Health { status: str }
 priv struct Ping { ok: i32 }
 
 @derive(http.Query)
-struct OrdersQuery { limit: Option<i64>, after: Option<str> }
+struct PageQuery { limit: Option<i64>, after: Option<str> }
 
 @derive(Copy, http.Query)
 struct AuditQuery { limit: Option<i64>, before: Option<i64> }
@@ -48,7 +48,10 @@ struct Feedback { helpful: bool }
 struct Decision { approve: bool }
 
 @derive(Copy, http.Query)
-struct RequestsQuery { limit: Option<i64> }
+struct LimitQuery { limit: Option<i64> }
+
+@derive(std.Json)
+struct NewDocument { name: str, content: str }
 
 @derive(std.Json)
 struct Accepted { id: str, state: str }
@@ -58,6 +61,16 @@ priv fn question_text(raw: str) -> str fails { std.Malformed } {
     let text = raw.trim()
     if text.is_empty() || std.text.char_count(text) > 1_000 || text.contains("\0") { fail std.Malformed { at: 0 } }
     text.clone()
+}
+
+/// The name becomes part of every citation, and replaces an earlier document with the same name.
+priv fn new_document(move raw: NewDocument) -> NewDocument fails { std.Malformed } {
+    if raw.name.is_empty() || raw.name.len() > 80 { fail std.Malformed { at: 0 } }
+    for b in std.bytes.of_str(raw.name) {
+        if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-') { fail std.Malformed { at: 0 } }
+    }
+    if raw.content.is_empty() || raw.content.len() > 40_000 || raw.content.contains("\0") { fail std.Malformed { at: 0 } }
+    raw
 }
 
 /// A malformed id would otherwise be a database error.
@@ -82,12 +95,28 @@ priv fn asked(outcome: Asked) -> http.Response {
     }
 }
 
-priv fn decided(outcome: Decided) -> http.Response {
+priv fn decided<T: std.Json>(outcome: Decided<T>) -> http.Response {
     match outcome {
-        .Done(request) => http.Response.json(200, request),
+        .Done(body) => http.Response.json(200, body),
         .Unknown => http.Response.status_problem(404),
-        .OwnRequest => http.problem(403, "Someone else has to decide a request that you made."),
-        .AlreadyDecided => http.problem(409, "This request was already decided."),
+        .Own => http.problem(403, "Someone else has to decide what you sent."),
+        .NotWaiting => http.problem(409, "This is not waiting for a decision."),
+    }
+}
+
+priv fn sent(outcome: Sent) -> http.Response {
+    match outcome {
+        .Waiting(id) => http.Response.json(202, Accepted { id: id.clone(), state: "inspecting" }).with_header("Location", "/v1/documents/$id"),
+        .NotAnEditor => http.Response.status_problem(403),
+        .TooMany => http.problem(429, "You sent 20 documents in the last hour.").with_header("Retry-After", "3600"),
+    }
+}
+
+priv fn withdrawn(outcome: Withdrawn) -> http.Response {
+    match outcome {
+        .Done => http.Response.no_content(),
+        .Unknown => http.Response.status_problem(404),
+        .NotInUse => http.problem(409, "This document is not in use."),
     }
 }
 
@@ -115,7 +144,7 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
         match route_id {
             CUSTOMER => found(find_customer(who, id_param(req)?)?),
             CUSTOMER_ORDERS => {
-                let page = http.parse_query<OrdersQuery>(query)?
+                let page = http.parse_query<PageQuery>(query)?
                 let after: Option<str> = match page.after {
                     .Some(id) => .Some(order_id(id)?),
                     .None => .None,
@@ -132,10 +161,22 @@ fn answer(route_id: u32, req: http.Request, trace: Option<std.log.SpanContext>) 
                 http.Response.no_content()
             },
             REQUESTS => {
-                let page = http.parse_query<RequestsQuery>(query)?
+                let page = http.parse_query<LimitQuery>(query)?
                 http.Response.json(200, Page<Request> { items: list_requests(who, page_size(page.limit)?)? })
             },
             DECISION => decided(decide_request(who, uuid(req.param(0) ?? "")?, req.json<Decision>()?.approve)?),
+            SEND_DOCUMENT => sent(send_document(who, new_document(req.json<NewDocument>()?)?)?),
+            DOCUMENTS => {
+                let page = http.parse_query<PageQuery>(query)?
+                let after: Option<str> = match page.after {
+                    .Some(id) => .Some(uuid(id)?),
+                    .None => .None,
+                }
+                http.Response.json(200, Page<Document> { items: list_documents(who, after, page_size(page.limit)?)? })
+            },
+            DOCUMENT => found(find_document(who, uuid(req.param(0) ?? "")?)?),
+            DECIDE_DOCUMENT => decided(decide_document(who, uuid(req.param(0) ?? "")?, req.json<Decision>()?.approve)?),
+            WITHDRAW_DOCUMENT => withdrawn(withdraw_document(who, uuid(req.param(0) ?? "")?)?),
             ORDER => found(find_order(who, order_id(req.param(0) ?? "")?)?),
             SALES_BY_COUNTRY => http.Response.json(200, Page<CountrySales> { items: sales_by_country(who)? }),
             USAGE => http.Response.json(200, Page<DailyUsage> { items: daily_usage(who)? }),

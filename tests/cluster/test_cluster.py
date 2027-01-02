@@ -16,7 +16,7 @@ TELEMETRY = {"collector", "prometheus", "alertmanager", "tempo", "loki", "grafan
 def test_every_pod_is_ready_and_nothing_restarted(cluster: Cluster):
     pods = json.loads(cluster.kubectl("get", "pods", "-n", SPACE, "-o", "json"))["items"]
     names = {pod["metadata"]["labels"]["app.kubernetes.io/name"] for pod in pods}
-    assert names == {"gateway", "policy", "api", "agents", "egress", "graph", *TELEMETRY}
+    assert names == {"gateway", "policy", "api", "agents", "documents", "egress", "graph", *TELEMETRY}
     for pod in pods:
         for state in pod["status"]["containerStatuses"]:
             assert state["ready"], pod["metadata"]["name"]
@@ -119,6 +119,7 @@ EVERYTHING = (
         ("egress", {INTERNET}),
         ("graph", set()),
         ("ingest", {DATABASE, GRAPH}),
+        ("documents", {DATABASE}),
         ("migrate", {DATABASE}),
         ("bootstrap", {DATABASE}),
         ("collector", {METRICS, LOGS}),

@@ -133,13 +133,14 @@ PostgreSQL decides which rows each caller sees. Agents have no tools that could 
 | Ask questions | own data | assigned customers | - | - | - | - |
 | Read customer records | own | assigned | masked | - | - | - |
 | Approve requests to cancel or return | - | assigned customers | - | - | - | - |
-| Manage documents | - | - | - | yes | - | - |
+| Send, review and withdraw documents | - | - | - | yes, but nobody approves their own | - | - |
 | Read usage and cost | - | - | yes | - | yes | yes |
 | Read audit log | - | - | - | - | yes | - |
 | Manage roles and limits | - | - | - | - | - | yes |
 
-Admins do not get customer data implicitly. Two rows are not routes of the API: documents are loaded with a command, and
-roles and limits are changed in the sign-in server and the settings. The role `kb_editor` exists, and can do nothing yet.
+Admins do not get customer data implicitly. The last row is not a route of the API: roles and limits are changed in the
+sign-in server and the settings. The policies of this repository are loaded with a command, and editors add others:
+see [documents](operations/documents.md).
 
 ## 5. Observability
 

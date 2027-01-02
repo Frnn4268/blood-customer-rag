@@ -3,7 +3,7 @@ info:
   title: Blood Customer RAG API
   version: 0.1.0
   description: |
-    Customers, orders, questions, sales totals and the audit log.
+    Customers, orders, questions, documents, sales totals and the audit log.
 
     Every `/v1` endpoint needs a bearer token. What a caller can see depends on the role in that token.
     A record that does not exist and one the caller may not see get the same 404.
@@ -20,6 +20,7 @@ tags:
   - name: Customers
   - name: Questions
   - name: Requests
+  - name: Documents
   - name: Reports
   - name: Audit
   - name: Health
@@ -102,7 +103,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
-        "413": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -146,7 +147,7 @@ paths:
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
-        "413": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /v1/requests:
@@ -206,8 +207,150 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
-        "413": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/documents:
+    post:
+      tags: [Documents]
+      operationId: sendDocument
+      summary: Send a document that answers may cite
+      description: |
+        For editors. It is Markdown: a `# ` title, then text in `## ` sections, without HTML. Customers see it, unless
+        it starts with a block that says `audience: staff`. Nobody can change a text after it was sent.
+
+        An automatic inspection refuses it or passes it on, and then another editor has to approve it. An approved
+        document replaces an earlier one with the same name. At most 20 each hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, content]
+              properties:
+                name: { type: string, pattern: "^[a-z0-9-]{1,80}$", example: gift-cards }
+                content:
+                  type: string
+                  minLength: 1
+                  description: At most 40,000 bytes, and 65,536 for the whole JSON body. Letters written as `\u00f1` count six bytes there
+                  example: "# Gift cards\n\n## Expiry\n\nA gift card is valid for two years.\n"
+      responses:
+        "202":
+          description: The document waits for the inspection
+          headers:
+            Location:
+              description: Where to read its state
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, state]
+                properties:
+                  id: { type: string, format: uuid }
+                  state: { const: inspecting }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    get:
+      tags: [Documents]
+      operationId: listDocuments
+      summary: List the documents that editors sent
+      description: Newest first, without their text. Other roles get an empty list.
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - name: after
+          in: query
+          description: The `id` of the last document on the previous page
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The newest documents
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/documents/{id}:
+    get:
+      tags: [Documents]
+      operationId: getDocument
+      summary: Read a document with its text
+      parameters:
+        - $ref: "#/components/parameters/Uuid"
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/documents/{id}/decision:
+    post:
+      tags: [Documents]
+      operationId: decideDocument
+      summary: Approve or reject a document
+      description: |
+        For an editor who did not send it. Read the whole text first, its `audience` and its `warnings`: Claude will
+        read it too, and may quote it to customers. An approved document is in use after some seconds.
+      parameters:
+        - $ref: "#/components/parameters/Uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve: { type: boolean }
+      responses:
+        "200":
+          description: The decided document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Document" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/documents/{id}/withdrawal:
+    post:
+      tags: [Documents]
+      operationId: withdrawDocument
+      summary: Take an approved document out of use
+      description: |
+        Any editor can do it alone, and it works at once. The version that it had replaced does not come back.
+      parameters:
+        - $ref: "#/components/parameters/Uuid"
+      responses:
+        "204": { description: No answer uses it any more }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/TooLarge" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /v1/orders/{id}:
     get:
@@ -363,6 +506,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+    TooLarge:
+      description: The body is too large. It was refused before it was read, so the answer is plain text
+      content:
+        text/plain:
+          schema: { type: string }
     Unavailable:
       description: The API is busy or the database does not answer. Try again later.
       headers:
@@ -475,6 +623,38 @@ components:
         state: { enum: [pending, approved, rejected] }
         created_at: { type: string, format: date-time }
         decided_at: { type: [string, "null"], format: date-time }
+    Document:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - state
+        - title
+        - audience
+        - warnings
+        - problem
+        - submitted_by
+        - created_at
+        - decided_by
+        - decided_at
+        - content
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        state: { enum: [inspecting, refused, pending, rejected, approved, published, replaced, withdrawn] }
+        title: { type: [string, "null"] }
+        audience: { enum: [public, staff, null], description: Who may see it in an answer }
+        warnings:
+          type: array
+          items: { type: string }
+          description: What a reviewer should look at. An empty list does not prove that the text is safe.
+        problem: { type: [string, "null"], description: Why the inspection refused it }
+        submitted_by: { type: string, description: The subject of the token }
+        created_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        content: { type: [string, "null"], description: Null in lists }
     Citation:
       type: object
       additionalProperties: false

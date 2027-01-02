@@ -23,6 +23,7 @@ flowchart LR
 - **Keeps customers apart.** The gateway decides by role and PostgreSQL by row, so a model that obeys an attacker sees
   no more than the person who asked.
 - **Leaves actions to people.** Agents have no tools. They write down a request, and support staff decide.
+- **Lets editors add policies,** and uses each one only after a second editor approved it.
 - **Measures itself.** Latency, tokens, cost and results of every question, in Grafana and Metabase.
 - **Runs on a laptop,** and is described for Kubernetes and AWS.
 
@@ -70,6 +71,7 @@ Read [project status](docs/status.md): what is proven, and what you have to prov
 | How it works, with diagrams | [Architecture](docs/architecture.md) |
 | What is proven, and what you provide | [Project status](docs/status.md) |
 | Attacks and what stops them | [Threat model](docs/security/threat-model.md), [security policy](SECURITY.md) |
+| Adding policies, with a second editor | [Documents](docs/operations/documents.md) |
 | Dashboards, traces, cost | [Observability](docs/operations/observability.md) |
 | Kubernetes | [Deployment](deploy/README.md) |
 | AWS: cost, first installation, restoring | [Running on AWS](docs/operations/aws.md) |

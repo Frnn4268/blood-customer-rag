@@ -172,6 +172,17 @@ def test_audit_log_is_append_only_even_for_its_owner(database: Database, login: 
 
 
 def test_migrations_can_be_undone_and_repeated(database: Database):
+    # Without its migration nobody could withdraw an uploaded document, so it has to go too.
+    database.admin(
+        "SELECT set_config('app.subject', 'eve', false); INSERT INTO kb.uploads (name, content) VALUES ('up', 'x');"
+        " INSERT INTO kb.documents (id, title, origin, state, submitted_by, reviewed_by, content_sha256,"
+        " embedding_model, upload_id) SELECT 'up', 'T', 'uploaded', 'published', 'eve', 'rita', repeat('a', 64), 'm',"
+        " id FROM kb.uploads WHERE name = 'up'"
+    )
+    database.migrate("down")
+    with database.session("ingest") as connection:
+        assert connection.execute("SELECT 1 FROM kb.documents WHERE id = 'up'").fetchall() == []
+    database.migrate("up")
     for _ in MIGRATIONS.glob("*.sql"):
         database.migrate("down")
     database.migrate("up")

@@ -9,10 +9,9 @@ from containers import eventually
 def test_every_network_connection_is_encrypted(edge: Edge, tokens: dict[str, str]):
     assert edge.get("/v1/customers/1", tokens["customer-1"]).status_code == 200
     rows = edge.sql(
-        "SELECT DISTINCT usename, ssl, version FROM pg_stat_ssl JOIN pg_stat_activity USING (pid)"
-        " WHERE client_addr IS NOT NULL"
+        "SELECT DISTINCT ssl, version FROM pg_stat_ssl JOIN pg_stat_activity USING (pid) WHERE client_addr IS NOT NULL"
     )
-    assert rows == "api|t|TLSv1.3"
+    assert rows == "t|TLSv1.3"
 
 
 def try_login(edge: Edge, user: str, secret: str, database: str, sslmode: str) -> str:

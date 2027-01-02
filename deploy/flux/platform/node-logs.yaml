@@ -28,7 +28,7 @@ data:
     receivers:
       file_log:
         # Not the graph: it reports each check of its port as an error.
-        include: ["/var/log/pods/customer-rag_{gateway,policy,api,agents,egress,ingest,migrate,bootstrap,passwords}-*/*/*.log"]
+        include: ["/var/log/pods/customer-rag_{gateway,policy,api,agents,egress,documents,ingest,migrate,bootstrap,passwords}-*/*/*.log"]
         include_file_path: true
         # shortcut: what is printed while this pod restarts is lost. Keep its position on the disk if that matters.
         start_at: end

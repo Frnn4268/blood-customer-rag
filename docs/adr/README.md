@@ -15,5 +15,6 @@
 | [0011](0011-telemetry-without-texts.md) | Telemetry is pushed, and holds no texts | Accepted |
 | [0012](0012-the-cluster-runs-the-tested-files.md) | The cluster runs the same files that the tests attack | Accepted |
 | [0013](0013-publishing-is-not-deploying.md) | Publishing is not deploying, and the state holds no secrets | Accepted |
+| [0014](0014-two-people-publish-a-document.md) | Two people publish a document, and a service of its own stores it | Accepted |
 
 A decision is never edited after it is accepted. A new one replaces it and links back.

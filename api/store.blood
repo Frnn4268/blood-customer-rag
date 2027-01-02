@@ -40,7 +40,23 @@ struct Request { id: str, kind: str, order_id: str, customer_id: i64, question_i
 @derive(sql.Row)
 priv struct Undecided { kind: str, order_id: str, state: str, own: bool }
 
-enum Decided { Done(Request), Unknown, OwnRequest, AlreadyDecided }
+/// A Markdown text that an editor sent. Lists leave `content` out.
+@derive(sql.Row)
+priv struct DocumentRow { id: str, name: str, state: str, title: Option<str>, audience: Option<str>, warnings: str, problem: Option<str>, submitted_by: str, created_at: str, decided_by: Option<str>, decided_at: Option<str>, content: Option<str> }
+
+@derive(std.Json)
+struct Document { id: str, name: str, state: str, title: Option<str>, audience: Option<str>, warnings: Vec<str>, problem: Option<str>, submitted_by: str, created_at: str, decided_by: Option<str>, decided_at: Option<str>, content: Option<str> }
+
+@derive(sql.Row)
+priv struct WaitingDocument { state: str, own: bool }
+
+@derive(Copy)
+enum Decided<T> { Done(T), Unknown, Own, NotWaiting }
+
+enum Sent { Waiting(str), NotAnEditor, TooMany }
+
+@derive(Copy)
+enum Withdrawn { Done, Unknown, NotInUse }
 
 enum Asked { Queued(str), UnknownCustomer, TooMany, NoAgents }
 
@@ -163,8 +179,8 @@ fn list_requests(who: Identity, limit: i64) -> Vec<Request> needs { sql.Db } fai
 }
 
 /// Stores the decision and, for an approved cancellation, cancels the order in the same transaction.
-fn decide_request(who: Identity, id: str, approve: bool) -> Decided needs { sql.Db } fails { sql.Error } {
-    sql.tx(|mut tx: sql.Tx| -> Decided {
+fn decide_request(who: Identity, id: str, approve: bool) -> Decided<Request> needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Decided<Request> {
         identify(mut tx, who)?
         // The lock makes a second decision wait, and then see the first one.
         let found = tx.query_opt<Undecided>(sql"SELECT kind, order_id, state, requested_by = ${who.subject} AS own FROM chat.requests WHERE id = ($id::text)::uuid FOR UPDATE")?
@@ -174,13 +190,108 @@ fn decide_request(who: Identity, id: str, approve: bool) -> Decided needs { sql.
         }
         let pending = request.state == "pending"
         record(mut tx, who, "request.decide", "request:$id", pending && !request.own)?
-        if request.own { return .OwnRequest }
-        if !pending { return .AlreadyDecided }
+        if request.own { return .Own }
+        if !pending { return .NotWaiting }
         let state: str = if approve { "approved" } else { "rejected" }
         let _ = tx.exec(sql"UPDATE chat.requests SET state = $state WHERE id = ($id::text)::uuid")?
         if approve && request.kind == "cancel_order" {
             let _ = tx.exec(sql"UPDATE app.orders SET cancelled = true WHERE id = ${request.order_id}")?
         }
         .Done(tx.query_one<Request>(sql"SELECT r.id::text AS id, r.kind, r.order_id, r.customer_id, r.question_id::text AS question_id, COALESCE(q.question, '') AS question, r.state, to_json(r.created_at) #>> '{}' AS created_at, to_json(r.decided_at) #>> '{}' AS decided_at FROM chat.requests AS r LEFT JOIN chat.questions AS q ON q.id = r.question_id WHERE r.id = ($id::text)::uuid")?)
+    })?
+}
+
+priv fn document(move row: DocumentRow) -> Document fails { std.json.Bad } {
+    let DocumentRow { id, name, state, title, audience, warnings: listed, problem, submitted_by, created_at, decided_by, decided_at, content } = move row
+    let warnings = std.json.Cursor.new(std.bytes.of_str(listed)).decode<Vec<str>>()?
+    Document { id, name, state, title, audience, warnings, problem, submitted_by, created_at, decided_by, decided_at, content }
+}
+
+/// Stores a document for inspection.
+fn send_document(who: Identity, new: NewDocument) -> Sent needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Sent {
+        identify(mut tx, who)?
+        // PostgreSQL would refuse it too, but as a server error and without a line in the audit log.
+        if who.role != "kb_editor" {
+            record(mut tx, who, "document.send", "documents", false)?
+            return .NotAnEditor
+        }
+        // Two at once would otherwise both see the last free place.
+        let _ = tx.exec(sql"SELECT pg_advisory_xact_lock(hashtextextended(${who.subject}, 1))")?
+        if tx.scalar<bool>(sql"SELECT count(*) >= 20 FROM kb.uploads WHERE submitted_by = ${who.subject} AND created_at > now() - interval '1 hour'")? {
+            record(mut tx, who, "document.send", "documents", false)?
+            return .TooMany
+        }
+        let id = tx.scalar<str>(sql"INSERT INTO kb.uploads (name, content) VALUES (${new.name}, ${new.content}) RETURNING id::text")?
+        record(mut tx, who, "document.send", "document:$id", true)?
+        .Waiting(id)
+    })?
+}
+
+/// Newest first. `after` is the last document id of the previous page.
+fn list_documents(who: Identity, after: Option<str>, limit: i64) -> Vec<Document> needs { sql.Db } fails { sql.Error, std.json.Bad } {
+    let rows = sql.tx(|mut tx: sql.Tx| -> Vec<DocumentRow> {
+        identify(mut tx, who)?
+        record(mut tx, who, "document.list", "documents", true)?
+        tx.query_as<DocumentRow>(sql"SELECT id::text AS id, name, state, title, audience, to_json(warnings)::text AS warnings, problem, submitted_by, to_json(created_at) #>> '{}' AS created_at, decided_by, to_json(decided_at) #>> '{}' AS decided_at, NULL::text AS content FROM kb.uploads WHERE $after::text IS NULL OR (uploads.created_at, uploads.id) < (SELECT p.created_at, p.id FROM kb.uploads AS p WHERE p.id = ($after::text)::uuid) ORDER BY uploads.created_at DESC, uploads.id DESC LIMIT $limit")?
+    })?
+    let documents: Vec<Document> = []
+    for row in move rows { documents.push(document(move row)?) }
+    documents
+}
+
+fn find_document(who: Identity, id: str) -> Option<Document> needs { sql.Db } fails { sql.Error, std.json.Bad } {
+    let found = sql.tx(|mut tx: sql.Tx| -> Option<DocumentRow> {
+        identify(mut tx, who)?
+        let found = tx.query_opt<DocumentRow>(sql"SELECT id::text AS id, name, state, title, audience, to_json(warnings)::text AS warnings, problem, submitted_by, to_json(created_at) #>> '{}' AS created_at, decided_by, to_json(decided_at) #>> '{}' AS decided_at, content FROM kb.uploads WHERE uploads.id = ($id::text)::uuid")?
+        record(mut tx, who, "document.read", "document:$id", found.is_some())?
+        found
+    })?
+    let .Some(row) = found else { return .None }
+    .Some(document(move row)?)
+}
+
+/// Stores the decision. Another service then publishes an approved document.
+fn decide_document(who: Identity, id: str, approve: bool) -> Decided<Document> needs { sql.Db } fails { sql.Error, std.json.Bad } {
+    let outcome = sql.tx(|mut tx: sql.Tx| -> Decided<DocumentRow> {
+        identify(mut tx, who)?
+        // The lock makes a second decision wait, and then see the first one.
+        let found = tx.query_opt<WaitingDocument>(sql"SELECT state, submitted_by = ${who.subject} AS own FROM kb.uploads WHERE id = ($id::text)::uuid FOR UPDATE")?
+        let .Some(waiting) = found else {
+            record(mut tx, who, "document.decide", "document:$id", false)?
+            return .Unknown
+        }
+        let pending = waiting.state == "pending"
+        record(mut tx, who, "document.decide", "document:$id", pending && !waiting.own)?
+        if waiting.own { return .Own }
+        if !pending { return .NotWaiting }
+        let state: str = if approve { "approved" } else { "rejected" }
+        let _ = tx.exec(sql"UPDATE kb.uploads SET state = $state WHERE id = ($id::text)::uuid")?
+        .Done(tx.query_one<DocumentRow>(sql"SELECT id::text AS id, name, state, title, audience, to_json(warnings)::text AS warnings, problem, submitted_by, to_json(created_at) #>> '{}' AS created_at, decided_by, to_json(decided_at) #>> '{}' AS decided_at, content FROM kb.uploads WHERE uploads.id = ($id::text)::uuid")?)
+    })?
+    match move outcome {
+        .Done(row) => .Done(document(move row)?),
+        .Unknown => .Unknown,
+        .Own => .Own,
+        .NotWaiting => .NotWaiting,
+    }
+}
+
+/// Takes a document out of use at once. An earlier version with the same name does not come back.
+fn withdraw_document(who: Identity, id: str) -> Withdrawn needs { sql.Db } fails { sql.Error } {
+    sql.tx(|mut tx: sql.Tx| -> Withdrawn {
+        identify(mut tx, who)?
+        // The lock waits for a publication that is running.
+        let found = tx.scalar_opt<str>(sql"SELECT state FROM kb.uploads WHERE id = ($id::text)::uuid FOR UPDATE")?
+        let .Some(state) = found else {
+            record(mut tx, who, "document.withdraw", "document:$id", false)?
+            return .Unknown
+        }
+        let in_use = state == "approved" || state == "published"
+        record(mut tx, who, "document.withdraw", "document:$id", in_use)?
+        if !in_use { return .NotInUse }
+        let _ = tx.exec(sql"UPDATE kb.uploads SET state = 'withdrawn' WHERE id = ($id::text)::uuid")?
+        let _ = tx.exec(sql"DELETE FROM kb.documents WHERE upload_id = ($id::text)::uuid")?
+        .Done
     })?
 }
