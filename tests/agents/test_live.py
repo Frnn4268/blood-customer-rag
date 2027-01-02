@@ -91,7 +91,9 @@ def test_without_a_key_nothing_starts(monkeypatch: pytest.MonkeyPatch, tmp_path,
 
 def test_nothing_is_spent_without_a_yes(monkeypatch: pytest.MonkeyPatch, tmp_path):
     (tmp_path / "key").write_text("invented")
-    monkeypatch.setenv("ANTHROPIC_API_KEY_FILE", str(tmp_path / "key"))
+    # As the Makefile names it: from the root of the repository, which is not where this runs.
+    monkeypatch.setattr("live.run.ROOT", tmp_path)
+    monkeypatch.setenv("ANTHROPIC_API_KEY_FILE", "key")
     monkeypatch.setattr("builtins.input", lambda _: "")
     monkeypatch.setattr("live.run.anthropic.Anthropic", lambda **_: pytest.fail("it called Claude"))
     assert main() == 1
