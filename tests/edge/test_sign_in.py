@@ -9,6 +9,7 @@ import secrets
 import httpx
 import pytest
 from conftest import Edge
+from environment import signed_in
 from identity import LocalIdentity
 
 REDIRECT = "https://localhost:8443/docs/oauth2-redirect.html"
@@ -108,3 +109,12 @@ def test_the_public_documentation_opens_nothing_else(edge: Edge, path: str):
     request = edge.http.build_request("GET", "/")
     request.url = request.url.copy_with(raw_path=path.encode())
     assert edge.http.send(request).status_code == 401
+
+
+def test_accounts_survive_a_new_sign_in_server(edge: Edge):
+    """The last test that signs in, because the new server gets another port."""
+    signed_in(edge).add_user("lasting", "customer", 1)
+    edge.compose("up", "-d", "--wait", "--force-recreate", "--no-deps", "identity")
+    keycloak = signed_in(edge)
+    found = keycloak.http.get("/admin/realms/rag/users", params={"username": "lasting", "exact": "true"}).json()
+    assert [user["attributes"]["customer_id"] for user in found] == [["1"]]

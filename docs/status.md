@@ -46,8 +46,8 @@ been created in AWS. **Do not use it with real customers until the table below i
 
 | Part | Today | For production |
 |---|---|---|
-| Keycloak | Development mode, with users in memory | Your own provider. The chart does not include one |
-| Metabase | Keeps its settings in a file, for one person | A PostgreSQL database for it. The chart does not include Metabase |
+| Keycloak | Production mode with its own database, but without TLS and only on this machine | Your own provider, or this one behind a proxy with a certificate. The chart does not include one |
+| Metabase | Its own database, one administrator, only on this machine | Accounts for its readers and a way in with TLS. The chart does not include Metabase |
 | Product graph | One copy. While it restarts, questions about what to buy fail | Enough for most uses, because it is built again from PostgreSQL |
 | Limits at the gateway | Each copy counts on its own | A shared counter, once several copies make a difference. Limits on questions and money are shared already |
 

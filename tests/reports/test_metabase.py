@@ -89,5 +89,16 @@ def test_only_the_reporting_views_are_listed(metabase: httpx.Client):
     assert eventually(views, 90) == {f"reporting.{view}" for view in expected}
 
 
+@pytest.mark.usefixtures("metabase")
+def test_its_database_keeps_dashboards_and_no_readable_password(edge: Edge):
+    def sql(query: str) -> str:
+        return edge.compose("exec", "-T", "metabase-db", "psql", "-U", "metabase", "-Atc", query)
+
+    assert "Cost and results" in sql("SELECT name FROM report_dashboard")
+    stored = sql("SELECT details FROM metabase_database")
+    assert stored.strip()
+    assert (edge.credentials / "db_reports_password").read_text().strip() not in stored
+
+
 def test_nothing_is_shown_without_signing_in(metabase: httpx.Client):
     assert httpx.get(metabase.base_url.join("/api/dashboard")).status_code == 401

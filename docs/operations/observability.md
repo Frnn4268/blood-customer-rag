@@ -57,6 +57,9 @@ Prometheus forgets, and loses what was not sent before a crash. The exact number
 - **Metabase:** `make reports` starts it at <http://localhost:3001> with one dashboard. The user is
   `admin@example.com`, and the password is in `.local/credentials/metabase_admin_password`.
 
+Metabase keeps its accounts and dashboards in its own database, with the password of `reports` encrypted. Losing
+`.local/credentials/metabase_key_password` means connecting it again.
+
 Metabase signs in to PostgreSQL as `reports`. That login reads four views and no table, so nobody can use Metabase to
 read a question, an answer or the name of a customer. It does show which customer numbers cost the most, so give
 access to it only to people who may know that.
