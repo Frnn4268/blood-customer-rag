@@ -8,6 +8,7 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 | `retail` | Turns the sales dataset into customers, products and orders |
 | `graph` | Finds products that the same customers buy, in FalkorDB |
 | `ingest` | Loads all of it: `make data` |
+| `documents` | Inspects what editors send, and publishes what a second one approved. A service of its own |
 | `models` | Runs the embedding model locally |
 | `search` | Finds the sections that can answer a question, among those the caller may read |
 | `worker` | Takes questions from PostgreSQL and stores the answers. It opens no port |
@@ -32,7 +33,7 @@ Python package `rag`, and two images: `agents` answers questions, and `ingest` l
 - A conversation is the last three questions of one person about one customer, within 30 minutes. It helps to
   understand a question, and is never evidence for an answer.
 - Documents are untrusted. Hidden characters and HTML are refused, and suspicious wording is reported to the
-  person who reviews the document.
+  person who reviews the document. See [documents](../docs/operations/documents.md).
 
 ## Measuring real answers
 

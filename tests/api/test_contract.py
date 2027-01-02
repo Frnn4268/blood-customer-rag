@@ -19,6 +19,7 @@ CALLERS = {
     "customer": {"x-auth-role": "customer", "x-auth-subject": "u1", "x-auth-customer-id": "1"},
     "support": {"x-auth-role": "support", "x-auth-subject": "agent-1"},
     "analyst": {"x-auth-role": "analyst", "x-auth-subject": "a1"},
+    "kb_editor": {"x-auth-role": "kb_editor", "x-auth-subject": "e1"},
     "auditor": {"x-auth-role": "auditor", "x-auth-subject": "x1"},
     "anonymous": {},
 }
@@ -28,7 +29,7 @@ CALLERS = {
 def agents_are_working(service: Stack) -> None:
     """Without this, every question gets 503 and the other answers are never checked."""
     service.database.admin(
-        "TRUNCATE chat.requests, chat.questions, chat.model_calls, chat.workers;"
+        "TRUNCATE chat.requests, chat.questions, chat.model_calls, chat.workers; DELETE FROM kb.uploads;"
         " INSERT INTO chat.workers VALUES ('agents', now() + '1 hour')"
     )
 

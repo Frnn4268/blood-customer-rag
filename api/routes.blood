@@ -14,16 +14,24 @@ priv const FEEDBACK: u32 = 10
 priv const REQUESTS: u32 = 11
 priv const DECISION: u32 = 12
 priv const USAGE: u32 = 13
+priv const SEND_DOCUMENT: u32 = 14
+priv const DOCUMENTS: u32 = 15
+priv const DOCUMENT: u32 = 16
+priv const DECIDE_DOCUMENT: u32 = 17
+priv const WITHDRAW_DOCUMENT: u32 = 18
 
-/// Every `POST` route. Their bodies are small.
-priv const WRITE_ROUTES: [(str, u32); 3] = [
+/// Every `POST` route.
+priv const WRITE_ROUTES: [(str, u32); 6] = [
     ("/v1/customers/{id}/questions", ASK),
     ("/v1/questions/{id}/feedback", FEEDBACK),
     ("/v1/requests/{id}/decision", DECISION),
+    ("/v1/documents", SEND_DOCUMENT),
+    ("/v1/documents/{id}/decision", DECIDE_DOCUMENT),
+    ("/v1/documents/{id}/withdrawal", WITHDRAW_DOCUMENT),
 ]
 
 /// Every `GET` route that needs the database.
-priv const DATABASE_ROUTES: [(str, u32); 9] = [
+priv const DATABASE_ROUTES: [(str, u32); 11] = [
     ("/health/ready", READY),
     ("/v1/customers/{id}", CUSTOMER),
     ("/v1/customers/{id}/orders", CUSTOMER_ORDERS),
@@ -33,6 +41,8 @@ priv const DATABASE_ROUTES: [(str, u32); 9] = [
     ("/v1/audit/events", AUDIT_EVENTS),
     ("/v1/questions/{id}", QUESTION),
     ("/v1/requests", REQUESTS),
+    ("/v1/documents", DOCUMENTS),
+    ("/v1/documents/{id}", DOCUMENT),
 ]
 
 /// The route pattern, never the path itself, which can hold personal data.
@@ -52,7 +62,11 @@ priv fn route_name(id: u32) -> str {
 layer Exchange.Api: http.Exchange needs { std.Log, std.sys.Clock } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         b.add_with_plan(.Get, "/health/live", LIVE, http.BodyPlan.Discard)?
-        for (path, id) in WRITE_ROUTES { b.add_with_plan(.Post, path, id, http.BodyPlan.Worker { max_bytes: .Some(8_192) })? }
+        for (path, id) in WRITE_ROUTES {
+            // Every body is small, except a document.
+            let max_bytes: u64 = if id == SEND_DOCUMENT { 65_536 } else { 8_192 }
+            b.add_with_plan(.Post, path, id, http.BodyPlan.Worker { max_bytes: .Some(max_bytes) })?
+        }
         for (path, id) in DATABASE_ROUTES { b.add_with_plan(.Get, path, id, http.BodyPlan.Worker {})? }
     }
 

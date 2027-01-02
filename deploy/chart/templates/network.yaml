@@ -36,6 +36,7 @@
   "egress" (dict "ingress" (list (dict "from" (list $pod.agents) "ports" (list (dict "port" 3128)))) "egress" (list $toPublic))
   "graph" (dict "ingress" (list (dict "from" (list $pod.agents $pod.ingest) "ports" (list (dict "port" 6379)))) "egress" list)
   "ingest" (dict "ingress" list "egress" (list $toDatabase (dict "to" (list $pod.graph) "ports" (list (dict "port" 6379)))))
+  "documents" (dict "ingress" list "egress" (list $toDatabase))
   "migrate" (dict "ingress" list "egress" (list $toDatabase))
 }}
 {{- if .Values.telemetry.enabled }}

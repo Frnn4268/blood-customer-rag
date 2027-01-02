@@ -28,6 +28,7 @@ def tokens(edge: Edge, identity: LocalIdentity) -> dict[str, str]:
         "support": identity.add_user("support", "support"),
         "analyst": identity.add_user("analyst", "analyst"),
         "kb_editor": identity.add_user("kb_editor", "kb_editor"),
+        "second-editor": identity.add_user("second-editor", "kb_editor"),
         "auditor": identity.add_user("auditor", "auditor"),
         "admin": identity.add_user("admin", "admin"),
         "no-role": identity.add_user("no-role"),

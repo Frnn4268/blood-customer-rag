@@ -8,7 +8,8 @@ import onnxruntime
 from tokenizers import Padding, Tokenizer, Truncation
 
 EMBEDDING_MODEL = "bge-small-en-v1.5@5c38ec7c"
-_BATCH = 32
+# More at once needs several hundred MB for long texts.
+_BATCH = 8
 _MAX_TOKENS = 512
 
 

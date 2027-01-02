@@ -7,6 +7,13 @@ from dataclasses import dataclass
 
 MAX_BYTES = 200_000
 MAX_CHUNK = 1500
+MAX_TITLE = 200
+MAX_CHUNKS = 100
+
+# Unicode counts these as letters or marks, but nobody sees them. Variation selectors alone can spell any message.
+_UNSEEN = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]"
+)
 
 # Wording that tries to steer a model. A match does not block a document, because a policy may talk
 # about these things. It tells the reviewer where to look. This list is not a defense by itself.
@@ -15,7 +22,7 @@ _SUSPICIOUS = {
         r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|prompts?|rules?|above|previous)\b"
     ),
     "imitates a system message": (
-        r"(^|\n)\s*(system|assistant|developer)\s*:|<\|?\s*(system|im_start|endoftext)|\[/?INST\]"
+        r"(^|\n)[^\S\n]*(system|assistant|developer)\s*:|<\|?\s*(system|im_start|endoftext)|\[/?INST\]"
     ),
     "asks for secrets": r"\b(reveal|print|repeat|show)\b.{0,40}\b(system prompt|api key|password|credentials?)\b",
     "assigns a new role": r"\byou are (now|no longer)\b|\bact as (an?|the)\b.{0,30}\b(admin|developer|system|root)\b",
@@ -58,6 +65,7 @@ def _decode(raw: bytes) -> str:
     text = unicodedata.normalize("NFC", text.replace("\r\n", "\n"))
     # Invisible characters can hide instructions from the reviewer that a model still reads.
     hidden = {c for c in text if unicodedata.category(c) in {"Cc", "Cf", "Co", "Cn", "Cs"} and c not in "\n\t"}
+    hidden |= set(_UNSEEN.findall(text))
     if hidden:
         names = ", ".join(sorted(f"U+{ord(c):04X}" for c in hidden)[:5])
         raise RejectedDocument(f"the document contains invisible characters: {names}")
@@ -91,6 +99,8 @@ def parse(name: str, raw: bytes) -> Document:
     if not (heading := re.match(r"\s*# (.+)\n", text)):
         raise RejectedDocument("the document must start with a `# ` title")
     title = heading[1].strip()
+    if not 1 <= len(title) <= MAX_TITLE:
+        raise RejectedDocument(f"the title must have 1 to {MAX_TITLE} characters")
 
     first, *sections = re.split(r"^## ", text[heading.end() :], flags=re.MULTILINE)
     if first.strip() or not sections:
@@ -98,6 +108,8 @@ def parse(name: str, raw: bytes) -> Document:
     chunks: list[Chunk] = []
     for section in sections:
         name_of_section, _, body = section.partition("\n")
+        if not 1 <= len(name_of_section.strip()) <= MAX_TITLE - 2:
+            raise RejectedDocument(f"the name of a section must have 1 to {MAX_TITLE - 2} characters")
         parts = _split(re.sub(r"(?<!\n)\n(?!\n)", " ", body.strip()))
         if not parts:
             raise RejectedDocument(f"the section `{name_of_section.strip()}` is empty")
@@ -107,6 +119,8 @@ def parse(name: str, raw: bytes) -> Document:
             chunks.append(
                 Chunk(f"{name}#{_slug(name_of_section)}{suffix}", f"{title}: {name_of_section.strip()}", part)
             )
+    if len(chunks) > MAX_CHUNKS:
+        raise RejectedDocument(f"the document has more than {MAX_CHUNKS} sections")
     if len({chunk.id for chunk in chunks}) != len(chunks):
         raise RejectedDocument("two sections have the same name")
 

@@ -84,7 +84,12 @@ def test_ingestion_replaces_only_bundled_documents(database: Database):
         assert connection.execute("SELECT id FROM kb.documents").fetchall() == [("pending",)]
 
 
-def test_the_api_cannot_read_documents_yet(database: Database):
-    session = database.session("api", subject="u1", role="kb_editor")
-    with session as connection, pytest.raises(psycopg.errors.InsufficientPrivilege):
-        connection.execute("SELECT 1 FROM kb.documents")
+def test_the_api_cannot_read_or_add_stored_documents(database: Database):
+    for statement in (
+        "SELECT title FROM kb.documents",
+        "SELECT 1 FROM kb.chunks",
+        "INSERT INTO kb.documents (id) VALUES ('x')",
+    ):
+        session = database.session("api", subject="u1", role="kb_editor")
+        with session as connection, pytest.raises(psycopg.errors.InsufficientPrivilege):
+            connection.execute(statement)
