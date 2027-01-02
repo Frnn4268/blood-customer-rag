@@ -13,6 +13,8 @@ spec:
   template:
     metadata:
       labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        passwords-version: {{ .Values.passwordsVersion | quote }}
     spec:
       {{- include "pod" (dict "user" 65532) | nindent 6 }}
       {{- include "spread" $me | nindent 6 }}

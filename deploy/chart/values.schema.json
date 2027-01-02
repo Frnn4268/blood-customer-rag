@@ -11,7 +11,8 @@
     "agents",
     "graph",
     "ingest",
-    "telemetry"
+    "telemetry",
+    "passwordsVersion"
   ],
   "$defs": {
     "image": {
@@ -266,6 +267,10 @@
           "type": "string"
         }
       }
+    },
+    "passwordsVersion": {
+      "type": "integer",
+      "minimum": 1
     }
   }
 }

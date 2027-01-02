@@ -23,6 +23,9 @@ database:
   # The administrator who creates the logins, once.
   adminUser: postgres
 
+# Raise it after the secrets have new passwords, so that every service starts again with them.
+passwordsVersion: 1
+
 gateway:
   replicas: { min: 2, max: 6 }
   # How many proxies stand in front, such as 1 for a load balancer that adds X-Forwarded-For. With a wrong number a

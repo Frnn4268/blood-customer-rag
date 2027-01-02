@@ -95,11 +95,18 @@ Without `rag-dev/anthropic` everything starts, and questions are answered with 5
 
 ## Changing passwords
 
-**Not automatic yet.** `passwords_version` writes new values, but PostgreSQL still has the old ones for the logins.
+All of them change together, without SQL by hand.
 
-1. Raise `passwords_version` and apply.
-2. As `rag_admin`, run `ALTER ROLE ... PASSWORD` for `migrator`, `api`, `agents`, `ingest` and `reports` with the new values.
-3. Restart the deployments. Between steps 1 and 3 new connections can fail, so do it at a quiet time.
+1. Set `passwords_version` of the module in `infra/environments/<name>/main.tf` one higher, and apply. Secrets Manager
+   gets new values, and so does the administrator of the database.
+2. Copy them into the cluster now, instead of within the hour:
+   `kubectl -n customer-rag annotate externalsecret --all force-sync=$(date +%s) --overwrite`.
+   Wait until `kubectl -n customer-rag get externalsecret` says `SecretSynced` for each.
+3. Write the same number in `passwords_version` of `cluster.yaml`. Flux upgrades the chart, a job gives the logins their
+   new passwords, and every service starts again with them.
+
+From step 1 until the end of step 3 new connections can fail, so do it at a quiet time. If the job fails, the old
+passwords stay, and the next upgrade tries again.
 
 The key of Anthropic is simpler: write the new value, wait for External Secrets, restart `agents`, and revoke the old key.
 

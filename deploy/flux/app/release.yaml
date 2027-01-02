@@ -34,6 +34,7 @@ spec:
       adminUser: ${database_admin}
     graph: { storage: { className: encrypted } }
     telemetry: { enabled: true, storage: { className: encrypted } }
+    passwordsVersion: ${passwords_version}
     gateway:
       trustedProxies: 1
       ingress:

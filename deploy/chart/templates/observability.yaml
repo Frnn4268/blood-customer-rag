@@ -95,6 +95,7 @@ spec:
       labels: {{- include "labels" $me | nindent 8 }}
       annotations:
         checksum/config: {{ toJson .files | sha256sum }}
+        passwords-version: {{ $.Values.passwordsVersion | quote }}
     spec:
       {{- include "pod" . | nindent 6 }}
       containers:
