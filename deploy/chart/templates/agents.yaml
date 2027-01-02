@@ -13,6 +13,8 @@ spec:
   template:
     metadata:
       labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        passwords-version: {{ .Values.passwordsVersion | quote }}
     spec:
       {{- include "pod" (dict "user" 65532) | nindent 6 }}
       {{- include "spread" $me | nindent 6 }}
@@ -34,7 +36,7 @@ spec:
             - { name: GRAPH_PASSWORD_FILE, value: /run/secrets/graph_agents_password }
             - { name: GRAPH_CA_FILE, value: /run/secrets/graph.crt }
             - { name: DAILY_BUDGET_USD, value: {{ .Values.agents.dailyBudgetUsd | quote }} }
-            {{- with .Values.telemetry.collector }}
+            {{- with include "collector" . }}
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://{{ . }}:4318" }
             - { name: NO_PROXY, value: {{ . | quote }} }
             {{- end }}

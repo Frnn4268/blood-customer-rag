@@ -12,5 +12,7 @@ output "cluster_settings" {
     certificate_arn = aws_acm_certificate_validation.this.certificate_arn
     waf_arn         = aws_wafv2_web_acl.this.arn
     key_arn         = aws_kms_key.this.arn
+    # Text, because a ConfigMap holds nothing else.
+    passwords_version = tostring(var.passwords_version)
   }
 }

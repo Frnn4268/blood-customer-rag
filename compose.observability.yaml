@@ -64,6 +64,17 @@ services:
     networks: [storage]
     mem_limit: 300m
 
+  # Sends alerts to the address in ALERT_WEBHOOK_URL_FILE. Without one they only show in Grafana.
+  alertmanager:
+    <<: *hardened
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command: [--config.file=/etc/alertmanager.yaml, --storage.path=/tmp, --cluster.listen-address=]
+    volumes: ["./observability/alertmanager.yaml:/etc/alertmanager.yaml:ro"]
+    tmpfs: ["/tmp:mode=1777"]
+    secrets: [alert_webhook_url]
+    networks: [storage, dashboards]
+    mem_limit: 128m
+
   tempo:
     <<: *hardened
     image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
@@ -119,4 +130,5 @@ volumes:
   loki-data:
 
 secrets:
+  alert_webhook_url: { file: "${ALERT_WEBHOOK_URL_FILE:-${CREDENTIALS_DIR:-.local/credentials}/no_alert_webhook_url}" }
   grafana_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/grafana_admin_password" }

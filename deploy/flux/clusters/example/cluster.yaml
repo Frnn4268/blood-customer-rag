@@ -15,6 +15,7 @@ data:
   database_host: example.cluster.us-east-1.rds.amazonaws.com
   database_cidr: 10.0.0.0/16
   database_admin: rag_admin
+  passwords_version: "1"
   certificate_arn: arn:aws:acm:us-east-1:000000000000:certificate/example
   key_arn: arn:aws:kms:us-east-1:000000000000:key/example
   waf_arn: arn:aws:wafv2:us-east-1:000000000000:regional/webacl/example

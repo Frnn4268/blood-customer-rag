@@ -1,4 +1,4 @@
-# Shown in Prometheus and Grafana. Nobody is called yet: where to send alerts is the owner's decision.
+# Shown in Grafana, and sent by Alertmanager to the address that the owner gives.
 groups:
   - name: service
     rules:

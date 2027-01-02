@@ -16,7 +16,7 @@ spec:
       message: Every image needs a digest.
     # A digest says that an image does not change, not that it is one of ours.
     - expression: >-
-        variables.containers.all(c, c.image.matches('^(ghcr[.]io/frnn4268/blood-customer-rag/(api|agents|ingest)|envoyproxy/envoy|openpolicyagent/opa|edoburu/pgbouncer|falkordb/falkordb|pgvector/pgvector|ghcr[.]io/amacneil/dbmate)[:@]'))
+        variables.containers.all(c, c.image.matches('^(ghcr[.]io/frnn4268/blood-customer-rag/(api|agents|ingest)|envoyproxy/envoy|openpolicyagent/opa|edoburu/pgbouncer|falkordb/falkordb|pgvector/pgvector|ghcr[.]io/amacneil/dbmate|otel/opentelemetry-collector-contrib|prom/prometheus|prom/alertmanager|grafana/(tempo|loki|grafana))[:@]'))
       message: The chart does not use this image.
 ---
 apiVersion: admissionregistration.k8s.io/v1

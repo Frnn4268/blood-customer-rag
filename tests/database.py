@@ -57,7 +57,7 @@ class Database:
 
 
 @contextmanager
-def running_database(name: str, folder: Path, *options: str) -> Iterator[Database]:
+def running_database(name: str, folder: Path, *options: str, command: tuple[str, ...] = ()) -> Iterator[Database]:
     """Starts a disposable database with no tables. Its passwords are written to `folder`."""
     passwords = {login: secrets.token_urlsafe(24) for login in LOGINS}
     # A quote proves that the bootstrap script escapes passwords.
@@ -70,7 +70,7 @@ def running_database(name: str, folder: Path, *options: str) -> Iterator[Databas
         docker(
             "run", "-d", "--name", name, "--memory", "512m", "-p", "127.0.0.1::5432", "-v", f"{folder}:/run/secrets:ro",
             "-v", f"{DB / 'bootstrap.sh'}:/docker-entrypoint-initdb.d/bootstrap.sh:ro",
-            "-e", "POSTGRES_PASSWORD_FILE=/run/secrets/admin", *options, POSTGRES,
+            "-e", "POSTGRES_PASSWORD_FILE=/run/secrets/admin", *options, POSTGRES, "postgres", *command,
         )  # fmt: skip
         started = Database(name, passwords)
 

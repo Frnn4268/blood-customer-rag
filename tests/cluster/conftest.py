@@ -25,6 +25,7 @@ FLUX = ROOT / "deploy" / "flux"
 NODE = "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 SPACE = "customer-rag"
 ISSUER = "https://identity.example.com/realms/rag"
+GRAFANA_PASSWORD = secrets.token_hex(16)
 
 
 def run(*command: object, stdin: str | None = None, timeout: int = 600, **variables: str) -> str:
@@ -59,6 +60,21 @@ class Cluster:
             "exec", "-i", "-n", "outside", "db", "--", "psql", "-U", "postgres", "-d", "app", "-Atq",
             "-v", "ON_ERROR_STOP=1", stdin=statement,
         ).strip()  # fmt: skip
+
+    @contextmanager
+    def tunnel(self, service: str, port: int) -> Iterator[int]:
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            local = free.getsockname()[1]
+        tunnel = subprocess.Popen(
+            ["kubectl", "--kubeconfig", self.settings, "-n", SPACE, "port-forward", f"service/{service}",
+             f"{local}:{port}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )  # fmt: skip
+        try:
+            yield local
+        finally:
+            tunnel.terminate()
 
     def get(self, path: str, token: str = "") -> httpx.Response:
         headers = {"authorization": f"Bearer {token}"} if token else {}
@@ -164,6 +180,7 @@ def cluster(tmp_path_factory: pytest.TempPathFactory, signer: Signer) -> Iterato
             secret("api", db_api_password=password["api"]),
             secret("agents", db_agents_password=password["agents"], graph_agents_password=password["graph_agents"]),
             secret("ingest", db_ingest_password=password["ingest"], graph_ingest_password=password["graph_ingest"]),
+            secret("grafana", grafana_admin_password=GRAFANA_PASSWORD),
             secret("migrate", db_migrator_password=password["migrator"]),
             secret("bootstrap", postgres_admin_password=password["admin"],
                    **{f"db_{login}_password": password[login] for login in logins}),
@@ -177,8 +194,10 @@ def cluster(tmp_path_factory: pytest.TempPathFactory, signer: Signer) -> Iterato
             "gateway": {"replicas": {"min": 1, "max": 1}, "trustedProxies": 0},
             "api": {"replicas": {"min": 1, "max": 1}},
             "agents": {"replicas": 1},
+            "telemetry": {"enabled": True, "storage": {"size": "1Gi"}},
         }  # fmt: skip
         (folder / "values.json").write_text(json.dumps(values))
+        started.kubectl("apply", "-f", FLUX / "platform" / "node-logs.yaml")
         started.kubectl("wait", "-n", "outside", "pod", "--all", "--for=condition=Ready", "--timeout=300s")
         try:
             started.helm(
@@ -193,18 +212,16 @@ def cluster(tmp_path_factory: pytest.TempPathFactory, signer: Signer) -> Iterato
             raise AssertionError(f"{error}\n{state}\n{logs[-4000:]}") from None
         started.sql(SEED)
 
-        with socket.socket() as free:
-            free.bind(("127.0.0.1", 0))
-            port = free.getsockname()[1]
-        tunnel = subprocess.Popen(
-            ["kubectl", "--kubeconfig", started.settings, "-n", SPACE, "port-forward", "service/gateway",
-             f"{port}:443"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )  # fmt: skip
-        started.url = f"https://localhost:{port}"
-        started.trust = ssl.create_default_context(cafile=str(folder / "gateway.crt"))
-        try:
+        with started.tunnel("gateway", 443) as port:
+            started.url = f"https://localhost:{port}"
+            started.trust = ssl.create_default_context(cafile=str(folder / "gateway.crt"))
             eventually(lambda: started.get("/health/live").status_code == 200, retry_on=(httpx.TransportError,))
             yield started
-        finally:
-            tunnel.terminate()
+
+
+@pytest.fixture(scope="session")
+def grafana(cluster: Cluster) -> Iterator[httpx.Client]:
+    with cluster.tunnel("grafana", 3000) as port:
+        client = httpx.Client(base_url=f"http://localhost:{port}", auth=("admin", GRAFANA_PASSWORD), timeout=20)
+        eventually(lambda: client.get("/api/health").status_code == 200, retry_on=(httpx.TransportError,))
+        yield client

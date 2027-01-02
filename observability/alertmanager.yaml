@@ -1,0 +1,13 @@
+# Sends each alert to the address in a file, as JSON: https://prometheus.io/docs/alerting/latest/configuration/#webhook_config
+# While the file is missing or empty, alerts only show in Grafana. For email or chat, change the receiver here.
+route:
+  receiver: webhook
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 5m
+  # Somebody who missed the first message gets another one.
+  repeat_interval: 4h
+receivers:
+  - name: webhook
+    webhook_configs:
+      - { url_file: /run/secrets/alert_webhook_url, send_resolved: true }

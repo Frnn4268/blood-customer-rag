@@ -1,0 +1,177 @@
+{{- /* The same programs and files as `make observe`. Nothing here is reachable from outside the cluster. */}}
+{{- if .Values.telemetry.enabled }}
+{{- $files := "files/observability" }}
+{{- $collector := include "adapt" (dict "file" "collector.yaml" "text" (.Files.Get (printf "%s/collector.yaml" $files)) "changes" (list
+  (dict "from" "  # Docker sends the output of the containers here.\n  fluent_forward: { endpoint: \"0.0.0.0:24224\" }\n" "to" "")
+  (dict "from" "receivers: [fluent_forward]" "to" "receivers: [otlp]"))) }}
+{{- $parts := list
+  (dict "name" "collector" "user" 10001 "memory" "400Mi" "port" 13133 "path" "/" "ports" (list 4317 4318)
+    "image" "otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0"
+    "args" (list "--config" "/etc/collector/collector.yaml")
+    "folder" "/etc/collector" "files" (dict "collector.yaml" $collector))
+  (dict "name" "prometheus" "user" 65534 "memory" "600Mi" "port" 9090 "path" "/-/ready" "data" "/prometheus"
+    "image" "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+    "args" (list "--config.file=/etc/prometheus/prometheus.yaml" "--storage.tsdb.path=/prometheus" "--storage.tsdb.retention.time=7d" "--web.enable-otlp-receiver")
+    "folder" "/etc/prometheus" "files" (dict
+      "prometheus.yaml" (.Files.Get (printf "%s/prometheus.yaml" $files))
+      "alerts.yaml" (.Files.Get (printf "%s/alerts.yaml" $files))))
+  (dict "name" "alertmanager" "user" 65534 "memory" "128Mi" "port" 9093 "path" "/-/ready" "secret" "alerts" "key" "alert_webhook_url" "optional" true
+    "image" "prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36"
+    "args" (list "--config.file=/etc/alertmanager/alertmanager.yaml" "--storage.path=/tmp" "--cluster.listen-address=")
+    "folder" "/etc/alertmanager" "files" (dict "alertmanager.yaml" (.Files.Get (printf "%s/alertmanager.yaml" $files))))
+  (dict "name" "tempo" "user" 10001 "memory" "600Mi" "port" 3200 "path" "/ready" "ports" (list 4317) "data" "/var/tempo"
+    "image" "grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731"
+    "args" (list "-config.file=/etc/tempo/tempo.yaml")
+    "folder" "/etc/tempo" "files" (dict "tempo.yaml" (.Files.Get (printf "%s/tempo.yaml" $files))))
+  (dict "name" "loki" "user" 10001 "memory" "600Mi" "port" 3100 "path" "/ready" "data" "/loki"
+    "image" "grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
+    "args" (list "-config.file=/etc/loki/loki.yaml")
+    "folder" "/etc/loki" "files" (dict "loki.yaml" (.Files.Get (printf "%s/loki.yaml" $files))))
+  (dict "name" "grafana" "user" 472 "memory" "600Mi" "port" 3000 "path" "/api/health" "scratch" "/var/lib/grafana" "secret" "grafana" "key" "grafana_admin_password"
+    "image" "grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64"
+    "env" (dict
+      "GF_SECURITY_ADMIN_PASSWORD__FILE" "/run/secrets/grafana_admin_password"
+      "GF_ANALYTICS_REPORTING_ENABLED" "false" "GF_ANALYTICS_CHECK_FOR_UPDATES" "false"
+      "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES" "false" "GF_PLUGINS_PREINSTALL_DISABLED" "true"
+      "GF_NEWS_NEWS_FEED_ENABLED" "false" "GF_USERS_ALLOW_SIGN_UP" "false" "GF_LOG_LEVEL" "warn"
+      "GF_PATHS_PROVISIONING" "/etc/grafana/config")
+    "folder" "/etc/grafana/config" "files" (dict
+      "datasources/datasources.yaml" (.Files.Get (printf "%s/grafana/provisioning/datasources/datasources.yaml" $files))
+      "dashboards/dashboards.yaml" (.Files.Get (printf "%s/grafana/provisioning/dashboards/dashboards.yaml" $files)))
+    "boards" true)
+}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels: {{- include "labels" (dict "name" "grafana" "root" $) | nindent 4 }}
+data:
+  {{- range $path, $_ := .Files.Glob (printf "%s/grafana/dashboards/*.json" $files) }}
+  {{ base $path }}: |
+    {{- $.Files.Get $path | nindent 4 }}
+  {{- end }}
+{{- range $part := $parts }}
+{{- $me := dict "name" .name "root" $ }}
+{{- $ports := prepend (default list .ports) .port }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .name }}
+  labels: {{- include "labels" $me | nindent 4 }}
+data:
+  {{- range $file, $text := .files }}
+  {{ base $file }}: |
+    {{- $text | nindent 4 }}
+  {{- end }}
+{{- if .data }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .name }}
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $.Values.telemetry.storage.className }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ $.Values.telemetry.storage.size }} } }
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .name }}
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  # shortcut: one copy of each. Without it questions are still answered, and only what it would have recorded is lost.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "selector" $me | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "labels" $me | nindent 8 }}
+      annotations:
+        checksum/config: {{ toJson .files | sha256sum }}
+        passwords-version: {{ $.Values.passwordsVersion | quote }}
+    spec:
+      {{- include "pod" . | nindent 6 }}
+      containers:
+        - name: {{ .name }}
+          image: {{ .image }}
+          {{- with .args }}
+          args: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .env }}
+          env:
+            {{- range $key, $value := . }}
+            - { name: {{ $key }}, value: {{ $value | quote }} }
+            {{- end }}
+          {{- end }}
+          {{- include "container" $ | nindent 10 }}
+          ports:
+            {{- range $ports }}
+            - { containerPort: {{ . }} }
+            {{- end }}
+          readinessProbe: { httpGet: { port: {{ .port }}, path: {{ .path }} }, periodSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: {{ .port }} }, initialDelaySeconds: 30, periodSeconds: 20 }
+          resources:
+            requests: { cpu: 25m, memory: 128Mi }
+            limits: { memory: {{ .memory }} }
+          volumeMounts:
+            - { name: config, mountPath: {{ .folder }}, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+            {{- if .data }}
+            - { name: data, mountPath: {{ .data }} }
+            {{- end }}
+            {{- if .scratch }}
+            - { name: scratch, mountPath: {{ .scratch }} }
+            {{- end }}
+            {{- if .secret }}
+            - { name: secrets, mountPath: /run/secrets, readOnly: true }
+            {{- end }}
+            {{- if .boards }}
+            - { name: dashboards, mountPath: /etc/grafana/dashboards, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .name }}
+            items:
+              {{- range $file, $_ := .files }}
+              - { key: {{ base $file }}, path: {{ $file }} }
+              {{- end }}
+        - name: tmp
+          emptyDir: { sizeLimit: 100Mi }
+        {{- if .data }}
+        - name: data
+          persistentVolumeClaim: { claimName: {{ .name }} }
+        {{- end }}
+        {{- if .scratch }}
+        - name: scratch
+          emptyDir: { sizeLimit: 500Mi }
+        {{- end }}
+        {{- if .secret }}
+        - name: secrets
+          secret: { secretName: {{ .secret }}, optional: {{ default false .optional }}, defaultMode: 0440, items: [{ key: {{ .key }}, path: {{ .key }} }] }
+        {{- end }}
+        {{- if .boards }}
+        - name: dashboards
+          configMap: { name: grafana-dashboards }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  labels: {{- include "labels" $me | nindent 4 }}
+spec:
+  selector: {{- include "selector" $me | nindent 4 }}
+  ports:
+    {{- range $ports }}
+    - { name: port-{{ . }}, port: {{ . }}, targetPort: {{ . }} }
+    {{- end }}
+{{- end }}
+{{- end }}

@@ -81,8 +81,8 @@ Threats to the language model are mapped to the OWASP lists and MITRE ATLAS in t
   it acts for the person who asked.
 - **Anthropic receives questions, orders and policies.** Names inside a question are not masked, because no
   pattern finds them reliably. Opus 5.6 requires that Anthropic keeps the data for 30 days.
-- **The audit log can be altered by a PostgreSQL superuser.** No service has that login. A copy
-  outside the database is planned for phase 4.
+- **The audit log can be altered by a PostgreSQL superuser.** No service has that login. There is no
+  copy outside the database.
 - **Blood is pre-alpha.** Its ownership checker has known gaps. It runs without privileges, internet
   access or model credentials.
 - **Unaudited password authentication** between Blood and its local PgBouncer. That network is not
@@ -95,6 +95,9 @@ Threats to the language model are mapped to the OWASP lists and MITRE ATLAS in t
   money are shared, because PostgreSQL counts them.
 - **Names are a second way out of the cluster.** Code that runs in a pod can hide data in the names it looks up. The
   answer of a model alone cannot. A DNS firewall in Route 53 would close it.
+- **A new pod starts without network rules.** They arrive after about half a second in the local cluster, and Amazon EKS
+  works in the same way. Only our own signed images start there, and nobody can send them anything that early. The
+  strict mode of EKS would close it, and needs rules for the system pods too.
 - **A revoked token works until it expires,** which takes at most 5 minutes.
 - **Prompt injection will sometimes succeed.** We rely on limiting its consequences.
 - **One maintainer.** Reviews are not independent. An external review is required before production.

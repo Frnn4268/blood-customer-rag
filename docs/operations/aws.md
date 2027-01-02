@@ -48,12 +48,13 @@ and Anthropic are not included.**
 | EKS control plane | 73 | 73 |
 | Machines: 2 × t4g.large, 3 × m7g.large | 98 | 179 |
 | Disks of the machines | 11 | 16 |
+| Disks of metrics, traces and logs: 3 × 10 GB | 2 | 2 |
 | PostgreSQL: db.t4g.micro, db.m7g.large in two zones | 14 | 251 |
 | NAT gateways: 1, 3 | 33 | 99 |
 | Load balancer | 16 | 16 |
 | Public IPv4 addresses: 4, 6 | 15 | 22 |
-| Firewall, keys and secrets | 14 | 14 |
-| **Total, about** | **274** | **670** |
+| Firewall, keys and secrets | 15 | 15 |
+| **Total, about** | **277** | **673** |
 
 The budget only sends a message. It stops nothing.
 
@@ -75,13 +76,14 @@ The owner runs these. No workflow does, and Claude Code is blocked from doing it
 1. In `infra/environments/dev`, run `tofu init` and `tofu plan -out plan.tfplan`. Read the plan, then apply that file.
    If the first apply stops halfway, raise `passwords_version` by one before you repeat it. Otherwise the database and
    Secrets Manager can hold different passwords.
-2. Write three secrets in Secrets Manager, as JSON. Terraform creates them empty.
+2. Write four secrets in Secrets Manager, as JSON. Terraform creates them empty.
 
    | Secret | Keys |
    |---|---|
    | `rag-dev/anthropic` | `anthropic_api_key` |
    | `rag-dev/gateway-tls` | `gateway.crt`, `gateway.key`. Only the load balancer sees it, so your own authority is enough |
    | `rag-dev/graph-tls` | `graph.crt`, `graph.key`, for the name `graph` |
+   | `rag-dev/alerts` | `alert_webhook_url`, where [alerts](observability.md#alerts) go |
 
 3. Copy `deploy/flux/clusters/example`, and fill in `cluster.yaml` with what `tofu output cluster_settings` prints.
 4. Push a tag such as `v0.1.0`, so that the release workflow publishes signed images and chart. Write that version in
@@ -93,11 +95,18 @@ Without `rag-dev/anthropic` everything starts, and questions are answered with 5
 
 ## Changing passwords
 
-**Not automatic yet.** `passwords_version` writes new values, but PostgreSQL still has the old ones for the logins.
+All of them change together, without SQL by hand.
 
-1. Raise `passwords_version` and apply.
-2. As `rag_admin`, run `ALTER ROLE ... PASSWORD` for `migrator`, `api`, `agents`, `ingest` and `reports` with the new values.
-3. Restart the deployments. Between steps 1 and 3 new connections can fail, so do it at a quiet time.
+1. Set `passwords_version` of the module in `infra/environments/<name>/main.tf` one higher, and apply. Secrets Manager
+   gets new values, and so does the administrator of the database.
+2. Copy them into the cluster now, instead of within the hour:
+   `kubectl -n customer-rag annotate externalsecret --all force-sync=$(date +%s) --overwrite`.
+   Wait until `kubectl -n customer-rag get externalsecret` says `SecretSynced` for each.
+3. Write the same number in `passwords_version` of `cluster.yaml`. Flux upgrades the chart, a job gives the logins their
+   new passwords, and every service starts again with them.
+
+From step 1 until the end of step 3 new connections can fail, so do it at a quiet time. If the job fails, the old
+passwords stay, and the next upgrade tries again.
 
 The key of Anthropic is simpler: write the new value, wait for External Secrets, restart `agents`, and revoke the old key.
 
@@ -109,8 +118,17 @@ public dataset.
 1. Restore to a new instance, at a second before the damage. Never over the old one.
 2. Compare the number of customers, orders and questions with what you expect.
 3. Change `database_host` in `cluster.yaml`. Flux does the rest.
-4. Delete again the customers who were [deleted](personal-data.md) after that second. The old instance lists them.
+4. Delete again the customers who were [deleted](personal-data.md) after that second. The old instance lists them:
+
+   ```sql
+   SELECT substring(resource FROM '[0-9]+$')::bigint FROM audit.events
+   WHERE action = 'customers.forget' AND occurred_at > '<that second>' ORDER BY id;
+   ```
+
 5. Keep the old instance until somebody has checked the service.
+
+`tests/db/test_restore.py` rehearses these steps on every change with two local servers, except the one of Flux. It proves
+that they bring back everything until that second. It does not say how long Amazon RDS takes.
 
 | Goal | Value | Basis |
 |---|---|---|

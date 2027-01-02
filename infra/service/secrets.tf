@@ -7,6 +7,7 @@ locals {
     ingest    = ["db_ingest", "graph_ingest"]
     graph     = ["graph_agents", "graph_ingest"]
     migrate   = ["db_migrator"]
+    grafana   = ["grafana_admin"]
     bootstrap = concat(["postgres_admin"], [for login in local.logins : "db_${login}"])
   }
 }
@@ -19,8 +20,8 @@ ephemeral "random_password" "this" {
 }
 
 resource "aws_secretsmanager_secret" "this" {
-  # These stay empty: you write the key of Anthropic and the two certificates. See docs/operations/aws.md.
-  for_each                = toset(concat(keys(local.secrets), ["anthropic", "gateway-tls", "graph-tls"]))
+  # These stay empty: you write the key of Anthropic, the two certificates and where alerts go. See docs/operations/aws.md.
+  for_each                = toset(concat(keys(local.secrets), ["anthropic", "gateway-tls", "graph-tls", "alerts"]))
   name                    = "${var.name}/${each.key}"
   kms_key_id              = aws_kms_key.this.arn
   recovery_window_in_days = var.production ? 30 : 7

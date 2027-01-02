@@ -24,6 +24,7 @@ spec:
       labels: {{- include "labels" $me | nindent 8 }}
       annotations:
         checksum/config: {{ .Files.Get "files/graph.sh" | sha256sum }}
+        passwords-version: {{ .Values.passwordsVersion | quote }}
     spec:
       {{- include "pod" (dict "user" 999) | nindent 6 }}
       containers:

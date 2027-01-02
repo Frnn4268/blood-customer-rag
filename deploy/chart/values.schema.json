@@ -11,7 +11,8 @@
     "agents",
     "graph",
     "ingest",
-    "telemetry"
+    "telemetry",
+    "passwordsVersion"
   ],
   "$defs": {
     "image": {
@@ -244,6 +245,21 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "type": "string"
+            },
+            "className": {
+              "type": "string"
+            }
+          }
+        },
         "collector": {
           "type": "string"
         },
@@ -251,6 +267,10 @@
           "type": "string"
         }
       }
+    },
+    "passwordsVersion": {
+      "type": "integer",
+      "minimum": 1
     }
   }
 }

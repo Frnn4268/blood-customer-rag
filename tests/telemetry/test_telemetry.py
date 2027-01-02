@@ -133,6 +133,19 @@ def test_the_metrics_of_the_alerts_exist(grafana: httpx.Client):
     assert sum(len(group["rules"]) for group in rules) == 7
 
 
+def test_an_alert_reaches_the_address_of_the_owner(edge: Edge, grafana: httpx.Client):
+    """`make test-alerts` proves that the rules sound. This proves that somebody would hear them."""
+
+    def connected() -> bool:
+        found = read(grafana, "metrics", "api/v1/alertmanagers").get("data", {}).get("activeAlertmanagers", [])
+        return [manager["url"] for manager in found] == ["http://alertmanager:9093/api/v2/alerts"]
+
+    eventually(connected, 60)
+    amtool = ("amtool", "--alertmanager.url=http://127.0.0.1:9093", "alert", "add")
+    edge.compose("exec", "-T", "alertmanager", *amtool, "SpendingFast", "severity=warning")
+    eventually(lambda: '"alertname":"SpendingFast"' in edge.compose("logs", "--no-log-prefix", "receiver"), 60)
+
+
 def test_dashboards_are_loaded_and_need_a_login(grafana: httpx.Client):
     found = grafana.get("/api/search", params={"type": "dash-db"}).json()
     assert {board["title"] for board in found} == {json.loads(file.read_text())["title"] for file in DASHBOARDS}
