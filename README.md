@@ -4,30 +4,27 @@ A multi-agent retrieval platform that answers questions about customers, orders 
 policies. The public API is written in [Blood](https://github.com/anomalyco/blood), the agents run
 on LangGraph, and answers come from Claude.
 
-> **Status: complete for local use, never deployed, and never run with real Claude.** Blood is pre-alpha and its
-> cryptography is unaudited. The [architecture](docs/architecture.md) explains how the design contains that risk. An
-> independent security review is needed before production.
+```mermaid
+flowchart LR
+  U[Client] -->|HTTPS and token| E[Envoy gateway]
+  E -->|may this role?| O[OPA]
+  E --> B[Blood API]
+  B --> P[(PostgreSQL and pgvector)]
+  A[LangGraph agents] -->|take questions| P
+  A --> G[(Product graph)]
+  A --> X[Exit proxy] --> C[Claude]
+  B & A & E -.-> T[Metrics, logs and traces]
+```
 
 ## What it does
 
-- Answer with verified citations, or say that it does not know.
-- Keep every customer's data isolated, even if the language model is fully hijacked.
-- Measure latency, tokens, cost, quality and blocked attacks for each request.
-- Run on one laptop with Docker Compose, and describe the same system for AWS.
-
-## Progress
-
-| Phase | Status |
-|---|---|
-| 0. Repository, tooling and CI | Done |
-| 1. API, database, identity and permissions | Done |
-| 2. Data, ingestion and retrieval | Done |
-| 3. Agents, jury, graph and human approval | Done, but never run with real Claude |
-| 4. Telemetry, usage and dashboards | Done |
-| 5. Attack, load and resilience suites | Done, except attacks on the real model |
-| 6. Helm, Flux and admission policies | Done, in a local cluster. Signatures not tried yet |
-| 7. Terraform and release pipeline | Written and checked without an account. Never run in AWS |
-| 8. Documentation review and a run from a new clone | Done |
+- **Answers with citations, or says that it does not know.** A router plans, a grader looks for enough evidence, a
+  writer cites it, and three judges have to agree.
+- **Keeps customers apart.** The gateway decides by role and PostgreSQL by row, so a model that obeys an attacker sees
+  no more than the person who asked.
+- **Leaves actions to people.** Agents have no tools. They write down a request, and support staff decide.
+- **Measures itself.** Latency, tokens, cost and results of every question, in Grafana and Metabase.
+- **Runs on a laptop,** and is described for Kubernetes and AWS.
 
 ## Run it locally
 
@@ -59,8 +56,24 @@ curl --cacert .local/credentials/gateway.crt -H "Authorization: Bearer $TOKEN" \
   -i https://localhost:8443/v1/customers/12347/questions
 ```
 
-The answer appears at the address in `location`. Without a key, the API refuses questions with 503. This has not
-run with a real key yet.
+The answer appears at the address in `location`. Without a key, the API refuses questions with 503, and everything else
+works.
 
-Read next: [architecture](docs/architecture.md) · [plan](docs/PLAN.md) · [deployment](deploy/README.md) · [decisions](docs/adr/README.md) · [threat model](docs/security/threat-model.md) ·
-[running on AWS](docs/operations/aws.md) · [licenses](docs/licenses.md) · [contributing](CONTRIBUTING.md) · [security policy](SECURITY.md).
+## Before production
+
+Read [project status](docs/status.md): what is proven, and what you have to provide and where it goes.
+
+## Documentation
+
+| Topic | Page |
+|---|---|
+| How it works, with diagrams | [Architecture](docs/architecture.md) |
+| What is proven, and what you provide | [Project status](docs/status.md) |
+| Attacks and what stops them | [Threat model](docs/security/threat-model.md), [security policy](SECURITY.md) |
+| Dashboards, traces, cost | [Observability](docs/operations/observability.md) |
+| Kubernetes | [Deployment](deploy/README.md) |
+| AWS: cost, first installation, restoring | [Running on AWS](docs/operations/aws.md) |
+| Where personal data is, and deleting it | [Personal data](docs/operations/personal-data.md) |
+| Each part | [API](api/README.md), [agents](agents/README.md), [database](db/README.md), [data](data/README.md) |
+| Why it is built this way | [Decisions](docs/adr/README.md), [plan](docs/PLAN.md) |
+| Working on it | [Contributing](CONTRIBUTING.md), [licenses](docs/licenses.md) |
