@@ -42,17 +42,21 @@ services:
 
   identity:
     <<: *hardened
-    # shortcut: development mode with users kept in memory. Production needs its own database and TLS.
+    # shortcut: without TLS, because only this machine reaches it. Anywhere else it needs a proxy with a certificate.
     image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
-    read_only: false # Development mode compiles its configuration at startup.
+    read_only: false # It compiles its configuration at startup.
     entrypoint: [/bin/bash, -c]
     command:
       - >-
         KC_BOOTSTRAP_ADMIN_PASSWORD="$$(< /run/secrets/keycloak_admin_password)"
-        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+        KC_DB_PASSWORD="$$(< /run/secrets/identity_db_password)"
+        exec /opt/keycloak/bin/kc.sh start --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_DB: dev-mem
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/identity
+      KC_DB_USERNAME: identity
+      KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
       # Tokens name this address as their issuer, whatever address was used to ask for them.
       KC_HOSTNAME: http://localhost:8180
@@ -60,10 +64,12 @@ services:
       JAVA_OPTS_KC_HEAP: -Xms64m -Xmx384m
     ports: ["127.0.0.1:${IDENTITY_PORT:-8180}:8080"]
     volumes: ["./deploy/compose/realm.json:/opt/keycloak/data/import/realm.json:ro"]
-    secrets: [keycloak_admin_password]
-    networks: [front]
+    secrets: [keycloak_admin_password, identity_db_password]
+    networks: [front, identity-data]
     mem_limit: 900m
     pids_limit: 300
+    depends_on:
+      identity-db: { condition: service_healthy }
     healthcheck:
       test:
         - CMD
@@ -71,6 +77,25 @@ services:
         - -c
         - exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3 && grep -q '"UP"' <&3
       interval: 5s
+      timeout: 3s
+      retries: 40
+
+  # Accounts live apart from the data of the service, so neither leads to the other.
+  identity-db:
+    <<: *hardened
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    user: "999:999"
+    environment:
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD_FILE: /run/secrets/identity_db_password
+    volumes: ["identity-data:/var/lib/postgresql/data"]
+    tmpfs: ["/tmp", "/run/postgresql:uid=999,gid=999"]
+    secrets: [identity_db_password]
+    networks: [identity-data]
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, identity]
+      interval: 2s
       timeout: 3s
       retries: 40
 
@@ -273,12 +298,14 @@ networks:
   docs: { internal: true }
   pool: { internal: true }
   data: { internal: true }
+  identity-data: { internal: true }
   outbound: { internal: true }
   internet:
 
 volumes:
   db-data:
   graph-data:
+  identity-data:
 
 secrets:
   gateway.crt: { file: "${CREDENTIALS_DIR:-.local/credentials}/gateway.crt" }
@@ -297,4 +324,5 @@ secrets:
   graph_ingest_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/graph_ingest_password" }
   # Yours, if it exists. Otherwise an empty file, and questions are refused.
   anthropic_api_key: { file: "${ANTHROPIC_API_KEY_FILE:-${CREDENTIALS_DIR:-.local/credentials}/no_anthropic_api_key}" }
+  identity_db_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/identity_db_password" }
   keycloak_admin_password: { file: "${CREDENTIALS_DIR:-.local/credentials}/keycloak_admin_password" }
