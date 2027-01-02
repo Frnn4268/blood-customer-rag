@@ -1,0 +1,12 @@
+# Only for tests: where the owner's address for alerts would be.
+services:
+  receiver:
+    image: blood-customer-rag/agents
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment: { PYTHONUNBUFFERED: "1" }
+    entrypoint: [/usr/bin/python3, /tests/receiver.py]
+    volumes: ["./tests/telemetry/receiver.py:/tests/receiver.py:ro"]
+    networks: [dashboards]
+    mem_limit: 64m

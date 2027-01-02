@@ -97,7 +97,7 @@ run "secrets_match_what_the_cluster_asks_for" {
     error_message = "Flux asks for other secrets than these."
   }
   assert {
-    condition     = length(setintersection(keys(aws_secretsmanager_secret_version.this), ["anthropic", "gateway-tls", "graph-tls"])) == 0
+    condition     = length(setintersection(keys(aws_secretsmanager_secret_version.this), ["anthropic", "gateway-tls", "graph-tls", "alerts"])) == 0
     error_message = "The key of Anthropic and the certificates belong to the owner, and are not written here."
   }
 }

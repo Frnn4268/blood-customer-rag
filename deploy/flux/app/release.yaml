@@ -33,6 +33,7 @@ spec:
       cidrs: ["${database_cidr}"]
       adminUser: ${database_admin}
     graph: { storage: { className: encrypted } }
+    telemetry: { enabled: true, storage: { className: encrypted } }
     gateway:
       trustedProxies: 1
       ingress:

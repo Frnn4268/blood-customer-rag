@@ -37,6 +37,8 @@ A namespace with these secrets. Each key becomes a file, and each service sees o
 | `ingest` | `db_ingest_password`, `graph_ingest_password` |
 | `migrate` | `db_migrator_password` |
 | `bootstrap` | `postgres_admin_password` and the passwords of `migrator`, `api`, `agents`, `ingest` and `reports` as `db_*_password` |
+| `grafana` | `grafana_admin_password`. Only with `telemetry.enabled` |
+| `alerts` | `alert_webhook_url`. Optional: without it, alerts only show in Grafana |
 | `anthropic` | `anthropic_api_key`. Optional: without it, the API refuses questions |
 
 The values are in [chart/values.yaml](chart/values.yaml). A schema refuses unknown or missing ones.

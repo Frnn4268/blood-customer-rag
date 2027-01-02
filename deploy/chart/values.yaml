@@ -46,6 +46,9 @@ ingest:
   sources: [knowledge]
 
 telemetry:
-  # Host of an OpenTelemetry Collector with ports 4317 and 4318. Empty sends nothing.
+  # Installs a collector, Prometheus, Tempo, Loki, Alertmanager and Grafana next to the service.
+  enabled: false
+  storage: { size: 10Gi, className: "" }
+  # Or the host of your own OpenTelemetry Collector, with ports 4317 and 4318, and its namespace. Empty sends nothing.
   collector: ""
   namespace: observability

@@ -1,7 +1,9 @@
 """The environment with its telemetry and a stand-in for Claude."""
 
 import socket
+import tempfile
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -20,8 +22,15 @@ def free_port() -> str:
 def edge() -> Iterator[Edge]:
     # Docker has to know the port of the collector before the collector exists.
     ports = {"COLLECTOR_PORT": free_port(), "GRAFANA_PORT": "0"}
-    with running("compose.observability.yaml", "tests/edge/claude.yaml", key="not-a-real-key", **ports) as started:
-        yield started
+    files = ("compose.observability.yaml", "tests/edge/claude.yaml", "tests/telemetry/receiver.yaml")
+    with tempfile.TemporaryDirectory(prefix="alerts-") as folder:
+        address = Path(folder) / "url"
+        address.write_text("http://receiver:8080/")
+        # Alertmanager runs as another user.
+        Path(folder).chmod(0o755)
+        ports["ALERT_WEBHOOK_URL_FILE"] = str(address)
+        with running(*files, key="not-a-real-key", **ports) as started:
+            yield started
 
 
 @pytest.fixture(scope="session")

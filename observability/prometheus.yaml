@@ -1,6 +1,7 @@
 # The services push their metrics through the collector, so nothing opens a port to be asked for them.
 global: { evaluation_interval: 15s }
 rule_files: [/etc/prometheus/alerts.yaml]
+alerting: { alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }] }
 otlp:
   promote_resource_attributes: [service.name]
 storage:

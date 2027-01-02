@@ -72,6 +72,11 @@ topologySpreadConstraints:
 {{- $text }}
 {{- end }}
 
+{{/* Who receives traces and metrics: our own collector, one of the owner, or nobody. */}}
+{{- define "collector" -}}
+{{ ternary "collector" .Values.telemetry.collector .Values.telemetry.enabled }}
+{{- end }}
+
 {{/*
 The configuration of the gateway: the file that Compose uses and the tests attack, with the parts that depend on the
 environment changed. It is JSON, which Envoy reads too, because Helm writes large numbers in YAML as 1e+06.
@@ -121,8 +126,8 @@ environment changed. It is JSON, which Envoy reads too, because Helm writes larg
 {{- $_ := set . "load_assignment" (dict "cluster_name" "identity" "endpoints" (list (dict "lb_endpoints" (list (dict "endpoint" (dict "address" (dict "socket_address" (dict "address" $name "port_value" $port)))))))) }}
 {{- $clusters = append $clusters . }}
 {{- else if eq .name "collector" }}
-{{- if $.Values.telemetry.collector }}
-{{- $_ := set . "load_assignment" (dict "cluster_name" "collector" "endpoints" (list (dict "lb_endpoints" (list (dict "endpoint" (dict "address" (dict "socket_address" (dict "address" $.Values.telemetry.collector "port_value" 4317)))))))) }}
+{{- if (include "collector" $) }}
+{{- $_ := set . "load_assignment" (dict "cluster_name" "collector" "endpoints" (list (dict "lb_endpoints" (list (dict "endpoint" (dict "address" (dict "socket_address" (dict "address" (include "collector" $) "port_value" 4317)))))))) }}
 {{- $clusters = append $clusters . }}
 {{- end }}
 {{- else if ne .name "docs" }}
@@ -130,7 +135,7 @@ environment changed. It is JSON, which Envoy reads too, because Helm writes larg
 {{- end }}
 {{- end }}
 {{- $_ := set $config.static_resources "clusters" $clusters }}
-{{- if not .Values.telemetry.collector }}
+{{- if not (include "collector" .) }}
 {{- $_ := unset $config "stats_sinks" }}
 {{- $_ := unset $http "tracing" }}
 {{- end }}

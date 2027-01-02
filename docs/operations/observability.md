@@ -10,7 +10,21 @@ flowchart LR
   D[Docker] -->|output of the containers| C
   C --> T[(Tempo)] & P[(Prometheus)] & L[(Loki)]
   T & P & L --> G[Grafana]
+  P -->|alerts| M[Alertmanager] --> O[Your address]
 ```
+
+## In the cluster
+
+`telemetry.enabled` in the chart installs the same programs with the same files, and the example for Flux turns it on.
+Two things differ:
+
+- **Logs:** `deploy/flux/platform/node-logs.yaml` reads them from the disk of each machine. It has its own namespace,
+  because the service itself may not look at a disk.
+- **Grafana:** nothing outside the cluster reaches it. Run
+  `kubectl -n customer-rag port-forward service/grafana 3000`. The password is in the secret `grafana`.
+
+There is one copy of each. Prometheus, Tempo and Loki keep their data on a disk. To use your own collector, set
+`telemetry.collector` instead.
 
 ## Follow one question
 
@@ -48,6 +62,15 @@ read a question, an answer or the name of a customer. It does show which custome
 access to it only to people who may know that.
 
 ## Alerts
+
+Alertmanager sends each alert as JSON to one address, and again after four hours. The address is a secret, because
+whoever knows it can write there.
+
+- **Locally:** put it in a file and run `ALERT_WEBHOOK_URL_FILE=<file> make observe`.
+- **In the cluster:** the key `alert_webhook_url` in the secret `alerts`.
+
+Without an address, alerts only show in Grafana. For email, Slack or a pager, change the receiver in
+`observability/alertmanager.yaml`.
 
 | Alert | First thing to look at |
 |---|---|

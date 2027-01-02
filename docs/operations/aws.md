@@ -48,12 +48,13 @@ and Anthropic are not included.**
 | EKS control plane | 73 | 73 |
 | Machines: 2 × t4g.large, 3 × m7g.large | 98 | 179 |
 | Disks of the machines | 11 | 16 |
+| Disks of metrics, traces and logs: 3 × 10 GB | 2 | 2 |
 | PostgreSQL: db.t4g.micro, db.m7g.large in two zones | 14 | 251 |
 | NAT gateways: 1, 3 | 33 | 99 |
 | Load balancer | 16 | 16 |
 | Public IPv4 addresses: 4, 6 | 15 | 22 |
-| Firewall, keys and secrets | 14 | 14 |
-| **Total, about** | **274** | **670** |
+| Firewall, keys and secrets | 15 | 15 |
+| **Total, about** | **277** | **673** |
 
 The budget only sends a message. It stops nothing.
 
@@ -75,13 +76,14 @@ The owner runs these. No workflow does, and Claude Code is blocked from doing it
 1. In `infra/environments/dev`, run `tofu init` and `tofu plan -out plan.tfplan`. Read the plan, then apply that file.
    If the first apply stops halfway, raise `passwords_version` by one before you repeat it. Otherwise the database and
    Secrets Manager can hold different passwords.
-2. Write three secrets in Secrets Manager, as JSON. Terraform creates them empty.
+2. Write four secrets in Secrets Manager, as JSON. Terraform creates them empty.
 
    | Secret | Keys |
    |---|---|
    | `rag-dev/anthropic` | `anthropic_api_key` |
    | `rag-dev/gateway-tls` | `gateway.crt`, `gateway.key`. Only the load balancer sees it, so your own authority is enough |
    | `rag-dev/graph-tls` | `graph.crt`, `graph.key`, for the name `graph` |
+   | `rag-dev/alerts` | `alert_webhook_url`, where [alerts](observability.md#alerts) go |
 
 3. Copy `deploy/flux/clusters/example`, and fill in `cluster.yaml` with what `tofu output cluster_settings` prints.
 4. Push a tag such as `v0.1.0`, so that the release workflow publishes signed images and chart. Write that version in

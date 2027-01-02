@@ -13,7 +13,7 @@ images: { api: 'example/api@$digest', agents: 'example/agents@$digest', ingest: 
 identity: { issuer: 'https://identity.example.com', jwksUri: 'https://identity.example.com/keys' }
 database: { host: db.example.com, ca: '-----BEGIN CERTIFICATE-----', cidrs: [10.0.0.0/16] }
 gateway: { ingress: { enabled: true, host: rag.example.com } }
-telemetry: { collector: collector.observability.svc }
+telemetry: { enabled: true }
 "
 helm lint --strict --quiet deploy/chart -f - <<< "$values"
 objects="$(helm template rag deploy/chart -f - <<< "$values" 2> /dev/null)"

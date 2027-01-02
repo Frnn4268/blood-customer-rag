@@ -11,11 +11,13 @@
 {{- $toIdentity = dict "to" $blocks "ports" (list (dict "port" 443) (dict "port" 8443)) }}
 {{- end }}
 {{- $pod := dict }}
-{{- range list "gateway" "policy" "api" "agents" "egress" "graph" "ingest" }}
+{{- range list "gateway" "policy" "api" "agents" "egress" "graph" "ingest" "collector" "prometheus" "alertmanager" "tempo" "loki" "grafana" }}
 {{- $_ := set $pod . (dict "podSelector" (dict "matchLabels" (include "selector" (dict "name" . "root" $) | fromYaml))) }}
 {{- end }}
 {{- $toCollector := list }}
-{{- if .Values.telemetry.collector }}
+{{- if .Values.telemetry.enabled }}
+{{- $toCollector = list (dict "to" (list $pod.collector) "ports" (list (dict "port" 4317) (dict "port" 4318))) }}
+{{- else if .Values.telemetry.collector }}
 {{- $space := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .Values.telemetry.namespace)) }}
 {{- $toCollector = list (dict "to" (list $space) "ports" (list (dict "port" 4317) (dict "port" 4318))) }}
 {{- end }}
@@ -36,6 +38,30 @@
   "ingest" (dict "ingress" list "egress" (list $toDatabase (dict "to" (list $pod.graph) "ports" (list (dict "port" 6379)))))
   "migrate" (dict "ingress" list "egress" (list $toDatabase))
 }}
+{{- if .Values.telemetry.enabled }}
+{{- $nodeLogs := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" "node-logs")) }}
+{{- $stores := list
+  (dict "to" (list $pod.prometheus) "ports" (list (dict "port" 9090)))
+  (dict "to" (list $pod.loki) "ports" (list (dict "port" 3100))) }}
+{{- $rules = merge $rules (dict
+  "collector" (dict
+    "ingress" (list
+      (dict "from" (list $pod.gateway $pod.agents) "ports" (list (dict "port" 4317) (dict "port" 4318)))
+      (dict "from" (list $nodeLogs) "ports" (list (dict "port" 4318))))
+    "egress" (append $stores (dict "to" (list $pod.tempo) "ports" (list (dict "port" 4317)))))
+  "prometheus" (dict
+    "ingress" (list (dict "from" (list $pod.collector $pod.grafana) "ports" (list (dict "port" 9090))))
+    "egress" (list (dict "to" (list $pod.alertmanager) "ports" (list (dict "port" 9093)))))
+  "tempo" (dict
+    "ingress" (list
+      (dict "from" (list $pod.collector) "ports" (list (dict "port" 4317)))
+      (dict "from" (list $pod.grafana) "ports" (list (dict "port" 3200))))
+    "egress" list)
+  "loki" (dict "ingress" (list (dict "from" (list $pod.collector $pod.grafana) "ports" (list (dict "port" 3100)))) "egress" list)
+  "alertmanager" (dict "ingress" (list (dict "from" (list $pod.prometheus) "ports" (list (dict "port" 9093)))) "egress" (list $toPublic))
+  "grafana" (dict "ingress" list "egress" (append $stores (dict "to" (list $pod.tempo) "ports" (list (dict "port" 3200)))))
+) }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
