@@ -1,7 +1,7 @@
 # Deployment
 
-Nothing here has been deployed. The chart is tested in a disposable local cluster, and the Flux files only against the
-definitions of their controllers. **You decide when anything reaches AWS**, with [these steps](../docs/operations/aws.md).
+Nothing installs itself: **you decide when anything reaches AWS**, with [these steps](../docs/operations/aws.md). What has
+been tried is in [project status](../docs/status.md).
 
 | Folder | Content |
 |---|---|
@@ -51,6 +51,5 @@ The values are in [chart/values.yaml](chart/values.yaml). A schema refuses unkno
 ## Test
 
 `make test-chart` checks the rendered files. `make test-cluster` creates a cluster with [kind](https://kind.sigs.k8s.io),
-installs the chart, checks permissions and network rules, and deletes the
-cluster. It needs about 2.5 GB of memory in
+installs the chart, checks permissions and network rules, and deletes the cluster. It needs about 2.5 GB of memory in
 Docker.

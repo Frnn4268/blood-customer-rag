@@ -44,7 +44,7 @@ before it starts, costs about 2 US dollars (an estimate) and stops near `MAX_USD
 - For the judges, it compares each one alone, a majority, and the rule that is in use: all must agree.
 - The cases are in `data/evaluation`. They are few, so one more or one less mistake is not a trend.
 
-Run it after a change to a prompt or a model. **It has never run against real Claude, because there is no key yet.**
+Run it after a change to a prompt or a model.
 
 ## Settings of the agent service
 

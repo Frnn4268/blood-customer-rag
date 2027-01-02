@@ -1,6 +1,6 @@
 # Customer RAG platform: project plan
 
-Status: **approved**. Progress is tracked through pull requests, one block of work at a time.
+Every phase of this plan is built. What is proven and what is missing is in [project status](status.md).
 
 ## 1. Goal and limits
 
@@ -208,7 +208,7 @@ key, shows an estimated cost first, and is the final gate before production.
 | Contract | API behavior fuzzed against OpenAPI |
 | Permission matrix | Every role x route x owner combination, plus OPA policy tests |
 | Row security | Cross-customer reads and writes attempted directly in SQL |
-| Integration | Real PostgreSQL, Valkey, FalkorDB, Envoy and Keycloak |
+| Integration | Real PostgreSQL, FalkorDB, Envoy and Keycloak |
 | Agent | Routing, loop limits, repairs, abstention, human approval |
 | Journey | A question and a cancellation through every container, with a stand-in for Claude |
 | Attack | Hijacked model, injection corpus, poisoned documents, prompt extraction, garak |
@@ -268,11 +268,9 @@ Each phase ends with its tests passing and its documentation written.
 
 ## 12. Known constraints
 
-- The Claude integration stays unverified against the real API until a key is available.
 - 8 GB of RAM: Docker has 5 GB, so profiles run in turns and Kubernetes tests use a reduced set.
 - Verified in phase 1: Keycloak uses about 540 MB, and Blood's driver works through PgBouncer.
 - Limits at the gateway are for each copy of it. A shared limit needs Valkey, and is left for when it matters.
-- To verify with the first release: that Flux and Kyverno accept signatures made with the current Cosign version.
 
 ## 13. Gaps found in the scope review
 

@@ -1,6 +1,6 @@
 # Security policy
 
-This project is under construction and has never been deployed. Do not use it with real customer data.
+Do not use this with real customer data before you read [project status](docs/status.md).
 
 ## Report a vulnerability
 

@@ -175,7 +175,8 @@ def report(database: Database, results: dict[str, list[str] | None], score: dict
 
 
 def main() -> int:
-    key_file = Path(os.environ.get("ANTHROPIC_API_KEY_FILE") or "missing")
+    # The Makefile names it from the root of the repository, and runs this in `tests`.
+    key_file = ROOT / (os.environ.get("ANTHROPIC_API_KEY_FILE") or "missing")
     if not key_file.is_file() or not (key := key_file.read_text().strip()):
         print("There is no key. Put it in secrets/anthropic_api_key first.")
         return 2

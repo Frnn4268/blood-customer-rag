@@ -108,4 +108,4 @@ The agents act as the person who asked, so a model that follows an attacker sees
 
 - **On a laptop:** Docker Compose, see the [README](../README.md).
 - **In Kubernetes:** a Helm chart with the same configuration files, see [deployment](../deploy/README.md).
-- **In AWS:** described and never applied, see [running on AWS](operations/aws.md).
+- **In AWS:** the same chart, with Terraform for the rest. See [running on AWS](operations/aws.md).
