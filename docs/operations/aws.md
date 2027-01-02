@@ -111,8 +111,17 @@ public dataset.
 1. Restore to a new instance, at a second before the damage. Never over the old one.
 2. Compare the number of customers, orders and questions with what you expect.
 3. Change `database_host` in `cluster.yaml`. Flux does the rest.
-4. Delete again the customers who were [deleted](personal-data.md) after that second. The old instance lists them.
+4. Delete again the customers who were [deleted](personal-data.md) after that second. The old instance lists them:
+
+   ```sql
+   SELECT substring(resource FROM '[0-9]+$')::bigint FROM audit.events
+   WHERE action = 'customers.forget' AND occurred_at > '<that second>' ORDER BY id;
+   ```
+
 5. Keep the old instance until somebody has checked the service.
+
+`tests/db/test_restore.py` rehearses these steps on every change with two local servers, except the one of Flux. It proves
+that they bring back everything until that second. It does not say how long Amazon RDS takes.
 
 | Goal | Value | Basis |
 |---|---|---|
